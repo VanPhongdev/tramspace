@@ -1,3 +1,4 @@
+import AppError from '../../utils/AppError.js';
 import prisma from '../../lib/prisma.js'
 
 const COLORS = ['#14b8a6', '#6063ee', '#f38764', '#4648d4', '#005048', '#e11d48', '#0f766e', '#4f46e5']
@@ -54,7 +55,7 @@ export const getHomeData = async (userId) => {
     }
   })
 
-  if (!user) throw { status: 404, message: 'Không tìm thấy người dùng' }
+  if (!user) throw new AppError('Không tìm thấy người dùng', 404)
 
   const currentUser = {
     id: user.id,

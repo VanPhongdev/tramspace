@@ -1,3 +1,4 @@
+import AppError from '../../utils/AppError.js';
 import prisma from '../../lib/prisma.js'
 
 const getInitials = (name) => {
@@ -118,7 +119,7 @@ export const getCommentReplies = async (commentId, limit = 10, offset = 0, reque
 
 export const createComment = async (userId, postId, content) => {
   const post = await prisma.post.findUnique({ where: { id: postId } })
-  if (!post) throw { status: 404, message: 'Không tìm thấy bài viết' }
+  if (!post) throw new AppError('Không tìm thấy bài viết', 404)
 
   const comment = await prisma.$transaction(async (tx) => {
     const created = await tx.comment.create({
@@ -154,7 +155,7 @@ export const createComment = async (userId, postId, content) => {
 
 export const createReply = async (userId, commentId, content) => {
   const parent = await prisma.comment.findUnique({ where: { id: commentId } })
-  if (!parent) throw { status: 404, message: 'Không tìm thấy bình luận' }
+  if (!parent) throw new AppError('Không tìm thấy bình luận', 404)
 
   const reply = await prisma.$transaction(async (tx) => {
     const created = await tx.comment.create({
@@ -196,8 +197,8 @@ export const createReply = async (userId, commentId, content) => {
 
 export const deleteComment = async (userId, commentId) => {
   const comment = await prisma.comment.findUnique({ where: { id: commentId } })
-  if (!comment) throw { status: 404, message: 'Không tìm thấy bình luận' }
-  if (comment.userId !== userId) throw { status: 403, message: 'Không có quyền xóa' }
+  if (!comment) throw new AppError('Không tìm thấy bình luận', 404)
+  if (comment.userId !== userId) throw new AppError('Không có quyền xóa', 403)
 
   // Hard delete
   await prisma.comment.delete({

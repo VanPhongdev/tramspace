@@ -1,3 +1,4 @@
+import AppError from '../../utils/AppError.js';
 import prisma from '../../lib/prisma.js'
 import { v2 as cloudinary } from 'cloudinary'
 
@@ -262,8 +263,8 @@ export const toggleLike = async (userId, postId) => {
 
 export const updatePost = async (userId, postId, { content, visibility }) => {
   const post = await prisma.post.findUnique({ where: { id: postId } })
-  if (!post) throw Object.assign(new Error('Không tìm thấy bài viết'), { status: 404 })
-  if (post.userId !== userId) throw Object.assign(new Error('Không có quyền chỉnh sửa bài viết này'), { status: 403 })
+  if (!post) throw new AppError('Không tìm thấy bài viết', 404)
+  if (post.userId !== userId) throw new AppError('Không có quyền chỉnh sửa bài viết này', 403)
 
   const updated = await prisma.post.update({
     where: { id: postId },
@@ -286,8 +287,8 @@ export const deletePost = async (userId, postId) => {
     where: { id: postId },
     include: { media: { select: { cloudinaryPublicId: true } } }
   })
-  if (!post) throw Object.assign(new Error('Không tìm thấy bài viết'), { status: 404 })
-  if (post.userId !== userId) throw Object.assign(new Error('Không có quyền xóa bài viết này'), { status: 403 })
+  if (!post) throw new AppError('Không tìm thấy bài viết', 404)
+  if (post.userId !== userId) throw new AppError('Không có quyền xóa bài viết này', 403)
 
   // Xóa ảnh trên Cloudinary trước
   if (post.media?.length > 0) {

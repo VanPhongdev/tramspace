@@ -1,3 +1,4 @@
+import AppError from '../../utils/AppError.js';
 import cloudinary from 'cloudinary'
 import prisma from '../../lib/prisma.js'
 
@@ -63,7 +64,7 @@ export const getUserById = async (userId) => {
     where: { id: userId },
     select: USER_SELECT
   })
-  if (!user) throw { status: 404, message: 'Không tìm thấy user' }
+  if (!user) throw new AppError('Không tìm thấy user', 404)
   return user
 }
 
@@ -74,7 +75,7 @@ export const getProfileByHandle = async (handle, requesterId = null) => {
     where: isUuid ? { id: handle } : { username: handle },
     select: USER_SELECT
   })
-  if (!user) throw { status: 404, message: 'Không tìm thấy user' }
+  if (!user) throw new AppError('Không tìm thấy user', 404)
 
   let friendshipStatus = 'NONE'
   let isFollowing = false
@@ -120,7 +121,7 @@ export const updateUsername = async (userId, newUsername) => {
     where: { id: userId },
     select: { usernameUpdatedAt: true }
   })
-  if (!user) throw { status: 404, message: 'Không tìm thấy user' }
+  if (!user) throw new AppError('Không tìm thấy user', 404)
 
   // Kiểm tra cooldown 7 ngày
   if (user.usernameUpdatedAt) {
@@ -142,7 +143,7 @@ export const updateUsername = async (userId, newUsername) => {
     select: { id: true }
   })
   if (existing && existing.id !== userId) {
-    throw { status: 409, message: 'Username này đã được sử dụng, vui lòng chọn tên khác.' }
+    throw new AppError('Username này đã được sử dụng, vui lòng chọn tên khác.', 409)
   }
 
   return prisma.user.update({
@@ -178,10 +179,10 @@ export const uploadCover = async (userId, fileBuffer) => {
 }
 
 export const followUser = async (followerId, followingId) => {
-  if (followerId === followingId) throw { status: 400, message: 'Không thể tự theo dõi' }
+  if (followerId === followingId) throw new AppError('Không thể tự theo dõi', 400)
 
   const target = await prisma.user.findUnique({ where: { id: followingId } })
-  if (!target) throw { status: 404, message: 'Người dùng không tồn tại' }
+  if (!target) throw new AppError('Người dùng không tồn tại', 404)
 
   try {
     await prisma.follow.create({

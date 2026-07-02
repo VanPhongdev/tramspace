@@ -1,3 +1,4 @@
+import AppError from '../../utils/AppError.js';
 import * as postsService from './posts.service.js'
 import prisma from '../../lib/prisma.js'
 
@@ -12,7 +13,7 @@ const resolveUserId = async (handle) => {
     where: { username: handle },
     select: { id: true },
   })
-  if (!user) throw { status: 404, message: 'Không tìm thấy người dùng' }
+  if (!user) throw new AppError('Không tìm thấy người dùng', 404)
   return user.id
 }
 

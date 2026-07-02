@@ -3,13 +3,14 @@ import { registerHandler, loginHandler, refreshHandler, logoutHandler, meHandler
 import { validate } from '../../middlewares/validate.middleware.js'
 import { registerSchema, loginSchema } from './auth.schema.js'
 import { authenticate } from '../../middlewares/auth.middleware.js'
+import { authLimiter } from '../../middlewares/rateLimit.middleware.js'
 
 const router = Router()
 
 // validate(schema) là middleware chạy TRƯỚC handler
 // Nếu request body không hợp lệ → trả lỗi 400 ngay, không chạy vào controller
-router.post('/register', validate(registerSchema), registerHandler)
-router.post('/login',    validate(loginSchema),    loginHandler)
+router.post('/register', authLimiter, validate(registerSchema), registerHandler)
+router.post('/login',    authLimiter, validate(loginSchema),    loginHandler)
 router.post('/refresh',  refreshHandler)
 
 // logout cần authenticate trước — phải biết userId để xóa RT trong Redis

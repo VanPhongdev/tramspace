@@ -1,15 +1,21 @@
-export const errorHandler = (err, req, res, next) => {
-    const status = err.status || 500;
+import AppError from '../utils/AppError.js';
 
-    if (status === 500) {
-        console.error(`[${new Date().toISOString()}] ${err.stack}`);
+export const errorHandler = (err, req, res, next) => {
+    let error = err;
+
+    // Provide default status code and message if not present
+    const statusCode = error.statusCode || error.status || 500;
+    const message = error.message || 'Lỗi máy chủ';
+
+    // Log the error stack in both dev and prod if it's a 500 (programmer error)
+    if (statusCode === 500) {
+        console.error(`[${new Date().toISOString()}] ERROR 💥:`, err.stack || err);
     }
 
-    res.status(status).json({
+    res.status(statusCode).json({
         success: false,
-        message: err.message || 'Lỗi máy chủ',
-        error: err.message || 'Lỗi máy chủ',
-        ...(err.errors ? { errors: err.errors } : {}),
-        ...(process.env.NODE_ENV === 'development' && { stack: err.stack })
+        message: message,
+        ...(error.errors ? { errors: error.errors } : {}),
+        ...(process.env.NODE_ENV !== 'production' && { stack: err.stack })
     });
 }

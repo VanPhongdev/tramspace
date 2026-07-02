@@ -1,9 +1,10 @@
+import AppError from '../../utils/AppError.js';
 import prisma from '../../lib/prisma.js'
 
 export const sendFriendRequest = async (senderId, receiverId) => {
-  if (senderId === receiverId) throw { status: 400, message: 'Không thể tự kết bạn' }
+  if (senderId === receiverId) throw new AppError('Không thể tự kết bạn', 400)
   const receiver = await prisma.user.findUnique({ where: { id: receiverId } })
-  if (!receiver) throw { status: 404, message: 'Người dùng không tồn tại' }
+  if (!receiver) throw new AppError('Người dùng không tồn tại', 404)
 
   // Kiểm tra xem đã có request nào chưa
   const existingReq = await prisma.friendRequest.findFirst({
@@ -16,8 +17,8 @@ export const sendFriendRequest = async (senderId, receiverId) => {
   })
 
   if (existingReq) {
-    if (existingReq.status === 'ACCEPTED') throw { status: 400, message: 'Đã là bạn bè' }
-    if (existingReq.status === 'PENDING') throw { status: 400, message: 'Đã có lời mời kết bạn' }
+    if (existingReq.status === 'ACCEPTED') throw new AppError('Đã là bạn bè', 400)
+    if (existingReq.status === 'PENDING') throw new AppError('Đã có lời mời kết bạn', 400)
     // Nếu REJECTED thì có thể cho phép gửi lại (cập nhật status thành PENDING)
     if (existingReq.status === 'REJECTED') {
       return prisma.friendRequest.update({
@@ -36,7 +37,7 @@ export const cancelFriendRequest = async (senderId, receiverId) => {
   const req = await prisma.friendRequest.findFirst({
     where: { senderId, receiverId, status: 'PENDING' }
   })
-  if (!req) throw { status: 400, message: 'Không tìm thấy lời mời kết bạn' }
+  if (!req) throw new AppError('Không tìm thấy lời mời kết bạn', 400)
 
   return prisma.friendRequest.delete({ where: { id: req.id } })
 }
@@ -45,41 +46,43 @@ export const acceptFriendRequest = async (receiverId, senderId) => {
   const req = await prisma.friendRequest.findFirst({
     where: { senderId, receiverId, status: 'PENDING' }
   })
-  if (!req) throw { status: 400, message: 'Không tìm thấy lời mời kết bạn' }
+  if (!req) throw new AppError('Không tìm thấy lời mời kết bạn', 400)
 
-  // Update status to ACCEPTED
-  await prisma.friendRequest.update({
-    where: { id: req.id },
-    data: { status: 'ACCEPTED' }
+  await prisma.$transaction(async (tx) => {
+    // Update status to ACCEPTED
+    await tx.friendRequest.update({
+      where: { id: req.id },
+      data: { status: 'ACCEPTED' }
+    })
+
+    // Mutual Follow (only create if not exists)
+    const existingFollowA = await tx.follow.findFirst({ where: { followerId: senderId, followingId: receiverId } });
+    const existingFollowB = await tx.follow.findFirst({ where: { followerId: receiverId, followingId: senderId } });
+
+    await tx.follow.createMany({
+      data: [
+        { followerId: senderId, followingId: receiverId },
+        { followerId: receiverId, followingId: senderId }
+      ],
+      skipDuplicates: true
+    })
+
+    // Increment friends count
+    await tx.user.updateMany({
+      where: { id: { in: [senderId, receiverId] } },
+      data: { friendsCount: { increment: 1 } }
+    })
+
+    // Increment following/followers only if they didn't follow each other before
+    if (!existingFollowA) {
+      await tx.user.update({ where: { id: senderId }, data: { followingCount: { increment: 1 } } });
+      await tx.user.update({ where: { id: receiverId }, data: { followersCount: { increment: 1 } } });
+    }
+    if (!existingFollowB) {
+      await tx.user.update({ where: { id: receiverId }, data: { followingCount: { increment: 1 } } });
+      await tx.user.update({ where: { id: senderId }, data: { followersCount: { increment: 1 } } });
+    }
   })
-
-  // Mutual Follow (only create if not exists)
-  const existingFollowA = await prisma.follow.findFirst({ where: { followerId: senderId, followingId: receiverId } });
-  const existingFollowB = await prisma.follow.findFirst({ where: { followerId: receiverId, followingId: senderId } });
-
-  await prisma.follow.createMany({
-    data: [
-      { followerId: senderId, followingId: receiverId },
-      { followerId: receiverId, followingId: senderId }
-    ],
-    skipDuplicates: true
-  })
-
-  // Increment friends count
-  await prisma.user.updateMany({
-    where: { id: { in: [senderId, receiverId] } },
-    data: { friendsCount: { increment: 1 } }
-  })
-
-  // Increment following/followers only if they didn't follow each other before
-  if (!existingFollowA) {
-    await prisma.user.update({ where: { id: senderId }, data: { followingCount: { increment: 1 } } });
-    await prisma.user.update({ where: { id: receiverId }, data: { followersCount: { increment: 1 } } });
-  }
-  if (!existingFollowB) {
-    await prisma.user.update({ where: { id: receiverId }, data: { followingCount: { increment: 1 } } });
-    await prisma.user.update({ where: { id: senderId }, data: { followersCount: { increment: 1 } } });
-  }
 
   return { success: true }
 }
@@ -88,7 +91,7 @@ export const rejectFriendRequest = async (receiverId, senderId) => {
   const req = await prisma.friendRequest.findFirst({
     where: { senderId, receiverId, status: 'PENDING' }
   })
-  if (!req) throw { status: 400, message: 'Không tìm thấy lời mời kết bạn' }
+  if (!req) throw new AppError('Không tìm thấy lời mời kết bạn', 400)
 
   return prisma.friendRequest.update({
     where: { id: req.id },
@@ -105,40 +108,42 @@ export const unfriend = async (userId1, userId2) => {
       ]
     }
   })
-  if (!req) throw { status: 400, message: 'Hai người chưa là bạn bè' }
+  if (!req) throw new AppError('Hai người chưa là bạn bè', 400)
 
-  // Delete FriendRequest
-  await prisma.friendRequest.delete({ where: { id: req.id } })
+  await prisma.$transaction(async (tx) => {
+    // Delete FriendRequest
+    await tx.friendRequest.delete({ where: { id: req.id } })
 
-  // Decrement friends count
-  await prisma.user.updateMany({
-    where: { id: { in: [userId1, userId2] } },
-    data: { friendsCount: { decrement: 1 } }
-  })
+    // Decrement friends count
+    await tx.user.updateMany({
+      where: { id: { in: [userId1, userId2] } },
+      data: { friendsCount: { decrement: 1 } }
+    })
 
-  // Check existing follows
-  const followA = await prisma.follow.findFirst({ where: { followerId: userId1, followingId: userId2 } });
-  const followB = await prisma.follow.findFirst({ where: { followerId: userId2, followingId: userId1 } });
+    // Check existing follows
+    const followA = await tx.follow.findFirst({ where: { followerId: userId1, followingId: userId2 } });
+    const followB = await tx.follow.findFirst({ where: { followerId: userId2, followingId: userId1 } });
 
-  // Remove mutual follow
-  await prisma.follow.deleteMany({
-    where: {
-      OR: [
-        { followerId: userId1, followingId: userId2 },
-        { followerId: userId2, followingId: userId1 }
-      ]
+    // Remove mutual follow
+    await tx.follow.deleteMany({
+      where: {
+        OR: [
+          { followerId: userId1, followingId: userId2 },
+          { followerId: userId2, followingId: userId1 }
+        ]
+      }
+    })
+
+    // Decrement precisely
+    if (followA) {
+      await tx.user.update({ where: { id: userId1 }, data: { followingCount: { decrement: 1 } } });
+      await tx.user.update({ where: { id: userId2 }, data: { followersCount: { decrement: 1 } } });
+    }
+    if (followB) {
+      await tx.user.update({ where: { id: userId2 }, data: { followingCount: { decrement: 1 } } });
+      await tx.user.update({ where: { id: userId1 }, data: { followersCount: { decrement: 1 } } });
     }
   })
-
-  // Decrement precisely
-  if (followA) {
-    await prisma.user.update({ where: { id: userId1 }, data: { followingCount: { decrement: 1 } } });
-    await prisma.user.update({ where: { id: userId2 }, data: { followersCount: { decrement: 1 } } });
-  }
-  if (followB) {
-    await prisma.user.update({ where: { id: userId2 }, data: { followingCount: { decrement: 1 } } });
-    await prisma.user.update({ where: { id: userId1 }, data: { followersCount: { decrement: 1 } } });
-  }
 
   return { success: true }
 }

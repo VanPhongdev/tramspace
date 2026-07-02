@@ -1,3 +1,4 @@
+import AppError from '../../utils/AppError.js';
 import bcrypt from 'bcryptjs'
 import prisma from '../../lib/prisma.js'
 import redis from '../../lib/redis.js'
@@ -7,7 +8,7 @@ export const register = async ({ email, password, displayName, gender, dateOfBir
   const exists = await prisma.user.findFirst({
     where: { email }
   })
-  if (exists) throw { status: 409, message: 'Email này đã tồn tại' }
+  if (exists) throw new AppError('Email này đã tồn tại', 409)
 
   const hashed = await bcrypt.hash(password, 12)
   const user = await prisma.user.create({
@@ -19,10 +20,10 @@ export const register = async ({ email, password, displayName, gender, dateOfBir
 
 export const login = async ({ email, password }) => {
   const user = await prisma.user.findUnique({ where: { email } })
-  if (!user) throw { status: 401, message: 'Email hoặc mật khẩu không đúng' }
+  if (!user) throw new AppError('Email hoặc mật khẩu không đúng', 401)
 
   const valid = await bcrypt.compare(password, user.password)
-  if (!valid) throw { status: 401, message: 'Email hoặc mật khẩu không đúng' }
+  if (!valid) throw new AppError('Email hoặc mật khẩu không đúng', 401)
 
   const accessToken = signAccessToken(user.id)
   const refreshToken = signRefreshToken(user.id)
@@ -36,7 +37,7 @@ export const login = async ({ email, password }) => {
 export const refresh = async (token) => {
   const { userId } = verifyRefreshToken(token)
   const stored = await redis.get(`rt:${userId}`)
-  if (!stored || stored !== token) throw { status: 401, message: 'Refresh token không hợp lệ' }
+  if (!stored || stored !== token) throw new AppError('Refresh token không hợp lệ', 401)
 
   const accessToken = signAccessToken(userId)
   return { accessToken }

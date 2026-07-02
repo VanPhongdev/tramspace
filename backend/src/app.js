@@ -11,6 +11,7 @@ import postsRoutes from './modules/posts/posts.routes.js';
 import commentsRoutes from './modules/comments/comments.routes.js';
 import friendsRoutes from './modules/friends/friends.routes.js';
 import { errorHandler } from './middlewares/error.middleware.js';
+import { globalLimiter } from './middlewares/rateLimit.middleware.js';
 
 const app = express();
 
@@ -43,6 +44,7 @@ if (process.env.NODE_ENV !== 'production') {
   app.use(morgan('dev'));
 }
 
+app.use('/api', globalLimiter);
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/home', homeRoutes);
