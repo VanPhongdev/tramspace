@@ -2,6 +2,7 @@ version: '3.8'
 services:
   app:
     build: .
+    container_name: tramspace-api
     ports:
       - "3000:3000"
     env_file:
@@ -11,6 +12,7 @@ services:
         condition: service_healthy
   redis:
     image: "redis:7-alpine"
+    container_name: tramspace-redis
     ports:
       - "6379:6379"
     healthcheck:
