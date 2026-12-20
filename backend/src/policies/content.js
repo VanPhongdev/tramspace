@@ -26,7 +26,23 @@ export function postScope(viewer) {
     isDeleted: false,
     restricted: false,
     user: memberScope(viewer),
-    OR: [{ userId: viewer }, { visibility: 'PUBLIC' }, { visibility: 'FRIENDS', user: acceptedBy(viewer) }],
+    OR: [
+      {
+        groupId: null,
+        OR: [
+          { userId: viewer },
+          { visibility: 'PUBLIC' },
+          { visibility: 'FRIENDS', user: acceptedBy(viewer) },
+        ],
+      },
+      {
+        group: {
+          closed: false,
+          owner: memberScope(viewer),
+          members: { some: { userId: viewer, state: 'ACTIVE' } },
+        },
+      },
+    ],
   }
 }
 
@@ -48,7 +64,8 @@ export async function atomic(work) {
       return await prisma.$transaction((tx) => applyReceipt(tx, work), { isolationLevel: 'Serializable' })
     } catch (error) {
       const conflict =
-        (error.code === 'P2002' && error.meta?.modelName === 'Receipt') ||
+        (error.code === 'P2002' &&
+          ['Receipt', 'Membership', 'Topic', 'Attendance', 'Conversation'].includes(error.meta?.modelName)) ||
         error.code === 'P2034' ||
         ['40001', '40P01'].includes(error.meta?.code) ||
         /code: "(40001|40P01)"/.test(error.message)

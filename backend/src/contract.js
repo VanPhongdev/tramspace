@@ -45,9 +45,32 @@ const image = z.strictObject({
 })
 const schema = z.strictObject
 const patch = (shape) => schema(shape).refine((d) => Object.keys(d).some((k) => k !== 'version'))
-export const lists = [115, 118, 119, 121, 6, 21, 27, 35, 36, 38, 45, 48, 54, 57, 60, 66, 68, 69, 73, 126, 128]
+export const lists = [
+  91, 92, 93, 94, 95, 99, 104, 106, 108, 115, 118, 119, 121, 6, 21, 27, 35, 36, 38, 45, 48, 54, 57, 60, 66,
+  68, 69, 73, 126, 128,
+]
 export const keyed = [22, 23, 37, 39, 49, 42, 67, 72]
 export function body(n, legacy) {
+  const title = z.string().trim().min(2).max(100)
+  const group = { name: title, description: z.string().trim().max(1000), mode: z.enum(['OPEN', 'APPROVAL']) }
+  const event = {
+    name: title,
+    location: title,
+    startsAt: z.iso.datetime(),
+    endsAt: z.iso.datetime(),
+    zone: z
+      .string()
+      .max(80)
+      .refine((x) => {
+        try {
+          new Intl.DateTimeFormat('en', { timeZone: x })
+          return true
+        } catch {
+          return false
+        }
+      }),
+    audience,
+  }
   const ver = legacy ? version.optional() : version
   const post = {
     assetIds: assetIds.optional(),
@@ -122,7 +145,7 @@ export function body(n, legacy) {
       16: schema({ ...(legacy ? { username } : { handle: username }), version: ver }),
       17: photo,
       18: photo,
-      22: schema({ ...post, ...(legacy ? {} : { audience }) }),
+      22: schema({ ...post, ...(legacy ? {} : { audience, groupId: uuid.optional() }) }),
       23: legacy
         ? schema({})
         : schema({
@@ -147,6 +170,12 @@ export function body(n, legacy) {
         reason: z.enum(['SPAM', 'ABUSE', 'FRAUD', 'OTHER']),
         note: z.string().trim().max(500).optional(),
       }),
+      98: schema(group),
+      101: schema({ ...group, version, closed: z.boolean().optional() }),
+      105: schema({ action: z.enum(['APPROVE', 'REMOVE', 'PROMOTE', 'DEMOTE']) }),
+      107: schema(event),
+      110: schema({ ...event, version, cancelled: z.boolean().optional() }),
+      111: schema({ state: z.enum(['GOING', 'INTERESTED', 'DECLINED']) }),
       117: schema({
         version,
         currentPassword: z.string().min(1).max(128),
@@ -186,6 +215,8 @@ export function query(n, legacy) {
     lists.includes(n)
       ? {
           ...{
+            91: { q: z.string().trim().max(64).optional() },
+            94: { period: z.enum(['24h', '7d']).optional() },
             115: {
               q: z.string().trim().max(50).optional(),
               status: z.enum(['ACTIVE', 'LOCKED', 'DISABLED', 'PENDING_EMAIL']).optional(),
@@ -206,7 +237,7 @@ export function query(n, legacy) {
 }
 export const publicIds = [1, 2, 3, 9, 10, 11, 12, 13]
 export const success = (n, legacy) =>
-  n === 1 || (!legacy && [22, 23, 37, 39, 49, 42, 67, 72].includes(n))
+  n === 1 || (!legacy && [22, 23, 37, 39, 49, 42, 67, 72, 98, 107].includes(n))
     ? 201
     : [10, 12].includes(n)
       ? 202
@@ -224,6 +255,13 @@ export const spec = {
   paths: {},
 }
 const fields = {
+  Topic: 'id name',
+  Trend: 'id name authors posts',
+  Candidate: 'id displayName? username?',
+  Community: 'id name mode description ownerId version closed',
+  Membership: 'id userId role state',
+  Event: 'id ownerId name location startsAt endsAt zone version audience cancelled',
+  Attendance: 'id state',
   ManagedUser: 'id status version createdAt displayName? username?',
   Change: 'id actorId targetId reason previous status createdAt',
   ReviewItem: 'id action version createdAt reportId reviewerId reason report',
@@ -256,6 +294,8 @@ const fields = {
 }
 const typeOf = (k) =>
   [
+    'closed',
+    'cancelled',
     'read',
     'notifications',
     'canReview',
@@ -282,7 +322,7 @@ const typeOf = (k) =>
       ? 'object'
       : ['links', 'assets', 'reservations', 'actions'].includes(k)
         ? 'array'
-        : ['seq', 'total', 'version', 'replyCount', 'active', 'posts', 'reports'].includes(k)
+        : ['seq', 'total', 'version', 'replyCount', 'active', 'authors', 'posts', 'reports'].includes(k)
           ? 'integer'
           : [
                 'postId',

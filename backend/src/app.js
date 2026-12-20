@@ -79,6 +79,7 @@ for (const [n, method, path, tag] of routes) {
       if (viewer) await quota(req, res, 'user', viewer, 300)
       const id = req.params.id ?? req.params.postId ?? req.params.commentId ?? req.params.userId
       if (id && !(legacy && n === 27 && /^[\w.]{3,30}$/.test(id))) z.uuid().parse(id)
+      if (req.params.userId) z.uuid().parse(req.params.userId)
       if (req.params.handle) z.union([z.uuid(), z.string().regex(/^[\w.]{3,30}$/)]).parse(req.params.handle)
       const q = params.parse(req.query)
       if (n === 24 && !Buffer.isBuffer(req.body)) throw new AppError('Yêu cầu dữ liệu ảnh', 400)

@@ -133,3 +133,37 @@ test('AC09 AC33 independent restoration, rollback and race', async () => {
   })
   expect(await db.moderationAction.count({ where: { reportId: report.id, action: 'RESTORE' } })).toBe(1)
 })
+
+test('AC24–27 distinct public authors and dismissal',async()=>{
+ const tag='a'+run.replaceAll('-','')
+ for(const user of actors.slice(0,5))await publish(user,'#'+tag+' #'+tag.toUpperCase())
+ await publish(a,'#'+tag,'PRIVATE')
+ const topic=(await get(c,'/topics?q='+tag))[0]
+ expect(await get(c,'/topics/'+topic.id+'/posts')).toHaveLength(5)
+ expect(await get(c,'/trends?period=7d')).toContainEqual(expect.objectContaining({name:tag,authors:5,posts:5}))
+ expect((await get(a,'/explore')).some(x=>x.visibility!=='PUBLIC')).toBe(false)
+ const other=(await get(a,'/suggestions'))[0]
+ await send(a,'put','/suggestions/'+other.id+'/dismiss').expect(200)
+ expect((await get(a,'/suggestions')).some(x=>x.id===other.id)).toBe(false)
+})
+test('AC29 approval, scope and immediate revocation',async()=>{
+ const g=data(await send(a,'post','/communities',{name:'Hiking',description:'Walks',mode:'APPROVAL'}).expect(201))
+ const path='/communities/'+g.id
+ await send(b,'put',path+'/members/me').expect(200)
+ await send(b,'get',path+'/posts').expect(404)
+ await send(a,'patch',path+'/members/'+b.id,{action:'APPROVE'}).expect(200)
+ const p=data(await send(a,'post','/posts',{groupId:g.id,text:'Morning',audience:'PUBLIC'}).expect(201))
+ expect((await get(b,path+'/posts'))[0].id).toBe(p.id)
+ await send(c,'get','/posts/'+p.id).expect(404)
+ await send(b,'delete',path+'/members/me').expect(200)
+ await send(b,'get','/posts/'+p.id).expect(404)
+})
+test('AC30 unique attendance and cancellation',async()=>{
+ const fields={name:'Community',location:'Ha Noi',startsAt:new Date(Date.now()+3600000).toISOString(),endsAt:new Date(Date.now()+7200000).toISOString(),zone:'Asia/Ho_Chi_Minh',audience:'PUBLIC'}
+ const e=data(await send(a,'post','/events',fields).expect(201))
+ const path='/events/'+e.id
+ for(const state of ['INTERESTED','GOING'])await send(b,'put',path+'/attendance',{state}).expect(200)
+ expect((await get(b,path))._count.attendees).toBe(1)
+ await send(a,'patch',path,{...fields,version:e.version,cancelled:true}).expect(200)
+ await send(b,'put',path+'/attendance',{state:'GOING'}).expect(409)
+})

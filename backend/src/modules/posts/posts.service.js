@@ -14,8 +14,23 @@ import {
 } from '../../policies/content.js'
 import { toggleReaction } from '../../policies/reaction.js'
 
-const buildPostResponse = (post) => ({
+export function tags(content) {
+  const names = [
+    ...new Set(
+      Array.from(
+        content
+          .normalize()
+          .toLowerCase()
+          .matchAll(/(?:^|[^\p{L}\p{N}_])#([\p{L}\p{M}\p{N}_]{1,64})(?![\p{L}\p{M}\p{N}_])/gu),
+        (m) => m[1],
+      ),
+    ),
+  ]
+  return { connectOrCreate: names.map((name) => ({ where: { name }, create: { name } })) }
+}
+export const buildPostResponse = (post) => ({
   id: post.id,
+  groupId: post.groupId,
   version: post.version,
   reaction: post.likes?.[0]?.kind ?? null,
   assetIds: post.media
@@ -50,7 +65,7 @@ const buildPostResponse = (post) => ({
   pinned: false,
 })
 
-function includeFor(userId) {
+export function includeFor(userId) {
   const edge = { where: { userId }, select: { userId: true } }
   return {
     user: { select: actorFields },
@@ -131,10 +146,19 @@ async function replace(tx, userId, postId, assetIds) {
       await tx.media.create({ data: { postId, displayOrder, ...(await attach(tx, userId, id, 'POST')) } })
   }
 }
-export const createPost = (userId, { content = '', visibility = 'FRIENDS', assetIds = [] }) =>
+export const createPost = (userId, { content = '', visibility = 'FRIENDS', assetIds = [], groupId }) =>
   atomic(async (db) => {
     if (!content && !assetIds.length) throw new AppError('Bài rỗng', 422)
-    const { id } = await db.post.create({ data: { userId, content, visibility } })
+    if (
+      groupId &&
+      !(await db.membership.count({
+        where: { groupId, userId, state: 'ACTIVE', group: { closed: false, owner: memberScope(userId) } },
+      }))
+    )
+      throw missing()
+    const { id } = await db.post.create({
+      data: { userId, content, visibility: groupId ? 'PRIVATE' : visibility, groupId, tags: tags(content) },
+    })
     await replace(db, userId, id, assetIds)
     await db.user.update({ where: { id: userId }, data: { postsCount: { increment: 1 } } })
     await enqueue(db, 'post.created', id, { id })
@@ -154,7 +178,12 @@ export const updatePost = (viewer, id, { content, visibility, assetIds, version 
     return buildPostResponse(
       await db.post.update({
         where: { id },
-        data: { content, visibility, version: { increment: 1 } },
+        data: {
+          content,
+          tags: content === undefined ? undefined : { set: [], ...tags(content) },
+          visibility: prior.groupId ? 'PRIVATE' : visibility,
+          version: { increment: 1 },
+        },
         include: includeFor(viewer),
       }),
     )

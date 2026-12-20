@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Outlet, Link, useLocation } from 'react-router-dom'
 import {
   House,
+  Compass,
   Bookmark,
   Users,
   Settings,
@@ -155,7 +156,7 @@ export default function MainLayout() {
     ['/', House, copy.home],
     [profile, UserRound, copy.profile],
     ['/connections', Users, copy.friendsAlt],
-    ['/saved', Bookmark, copy.saved],
+    ['/discover', Compass, 'Khám phá|Explore'],
     ['/settings', Settings, copy.settings],
   ]
   const nav = links.map(([path, Symbol, label]) => (
@@ -201,7 +202,13 @@ export default function MainLayout() {
         </div>
       )}
       <div className={'layout ' + (pathname === '/' ? 'home' : '')}>
-        <nav aria-label={t(copy.navigation)}>{nav}</nav>
+        <nav aria-label={t(copy.navigation)}>
+          {nav}
+          <Link to="/saved" aria-label={t(copy.saved)}>
+            <Bookmark />
+            <span>{t(copy.saved)}</span>
+          </Link>
+        </nav>
         <main>
           <Outlet context={{ compose: () => write(true), hasDraft }} />
         </main>

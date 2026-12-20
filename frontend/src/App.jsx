@@ -11,6 +11,7 @@ import { Failure } from './components/UI'
 const Auth = lazy(() => import('./pages/LoginPage')),
   Profile = lazy(() => import('./pages/ProfilePage')),
   Settings = lazy(() => import('./pages/Settings'))
+import Network from './pages/Network'
 import Operations from './pages/Operations'
 function Workspace() {
   const [client] = useState(
@@ -54,6 +55,7 @@ function Workspace() {
         <Route path="/operations/:id?" element={<Operations />} />
         <Route path="/review/:id?" element={<Review />} />
         <Route element={<MainLayout />}>
+          <Route path="/discover/:section?/:id?" element={<Network />} />
           <Route path="/connections" element={<Connections />} />
           <Route path="/notifications" element={<Alerts />} />
           <Route path="/search" element={<Results />} />

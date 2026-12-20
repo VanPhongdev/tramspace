@@ -13,6 +13,7 @@ export function page(q, viewer, path) {
     q.direction,
     q.userId,
     q.after,
+    q.period,
   ])
   let snapshot = Date.now(),
     last
