@@ -13,8 +13,9 @@ const Auth = lazy(() => import('./pages/LoginPage')),
   Settings = lazy(() => import('./pages/Settings'))
 import Messages, { Stream } from './pages/Messages'
 import './pages/messages.css'
-import Network from './pages/Network'
-import Operations from './pages/Operations'
+import {lazy,Suspense} from 'react'
+const Network=lazy(()=>import('./pages/Network'))
+const Operations=lazy(()=>import('./pages/Operations'))
 function Workspace() {
   const [client] = useState(
     () =>
@@ -53,7 +54,7 @@ function Workspace() {
   }, [location.key])
   return (
     <QueryClientProvider client={client}>
-      <Stream />
+      <Stream /><Suspense fallback={<div className='skeleton' role='status'/>}>
       <Routes>
         <Route path="/operations/:id?" element={<Operations />} />
         <Route path="/review/:id?" element={<Review />} />
@@ -76,7 +77,7 @@ function Workspace() {
           <Route path="*" element={<Navigate replace to="/" />} />
         </Route>
       </Routes>
-    </QueryClientProvider>
+    </Suspense></QueryClientProvider>
   )
 }
 const scrollPositions = new Map()

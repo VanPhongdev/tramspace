@@ -53,7 +53,7 @@ function refresh() {
 api.interceptors.request.use((config) => {
   if (config.viewer !== undefined && config.viewer !== viewer) throw Error('Session changed')
   config.viewer = viewer
-  if (access && (!config.url.includes('/auth/') || config.url === '/api/auth/me'))
+  if (access && (!config.url.includes('/auth/') || config.url === '/api/auth/me'||config.url.includes('/auth/oauth/')))
     config.headers.Authorization = 'Bearer ' + access
   if (config.method === 'post' && !config.headers['Idempotency-Key'])
     config.headers['Idempotency-Key'] = crypto.randomUUID()
@@ -128,6 +128,7 @@ async function upload(files, purpose = 'POST', progress) {
 }
 // Convenience API wrapper
 const apiMethods = {
+  oauth:(provider,data)=>withCsrf('/api/v1/auth/oauth/'+provider+'/start',data),
   register: (payload) => api.post('/api/v1/auth/register', payload).then((r) => r.data),
   login: async (payload) => {
     const resp = await withCsrf('/api/v1/auth/login', payload)

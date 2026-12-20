@@ -1,3 +1,4 @@
+import Identities from './Identities'
 import { useState, useEffect } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Bell, Search, ArrowRight, Check, Copy, Shield, Ban, Flag } from 'lucide-react'
@@ -225,7 +226,7 @@ export function MoreSettings() {
         <Status q={q} />
       ) : (
         <>
-          {!!q.data.roles?.length && (
+          <Identities linked={q.data.identities||[]}/>{!!q.data.roles?.length && (
             <Link to="/operations">
               <Shield />
               {t('Quản trị|Administration')}

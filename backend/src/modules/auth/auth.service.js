@@ -21,7 +21,7 @@ function csrfValue(req, nonce) {
 export function csrf(req, res) {
   const nonce = req.cookies.preSession || randomUUID()
   res.cookie('preSession', nonce, cookie)
-  return { csrfToken: csrfValue(req, nonce) }
+  return {csrfToken:csrfValue(req,nonce),providers:['google','github'].filter(p=>process.env.API_PUBLIC_URL&&process.env[p.toUpperCase()+'_CLIENT_ID']&&process.env[p.toUpperCase()+'_CLIENT_SECRET'])}
 }
 export function checkOrigin(req) {
   if (
@@ -118,6 +118,21 @@ export async function login(req, res, { email, password, remember = false }) {
   const result = await db.$transaction(async (tx) => {
     const u = await lock(tx, row.id)
     if (u.status !== 'ACTIVE' || !u.isEmailVerified || u.password !== row.password) throw denied()
+    return createSession(tx,u,req,remember)
+  })
+  return { ...grant(res, result.s, result.token), user: result.user }
+}
+export async function identityLogin(req,res,provider,subject){
+ const result=await db.$transaction(async tx=>{
+ const identity=await tx.identity.findUnique({where:{provider_subject:{provider,subject}}})
+ if(!identity)throw denied()
+ const u=await lock(tx,identity.userId)
+ if(u.status!=='ACTIVE'||!u.isEmailVerified||!await tx.identity.count({where:{id:identity.id}}))throw denied()
+ return createSession(tx,u,req,false)
+ })
+ grant(res,result.s,result.token)
+}
+async function createSession(tx,u,req,remember){
     const data = {
       id: randomUUID(),
       userId: u.id,
@@ -130,8 +145,6 @@ export async function login(req, res, { email, password, remember = false }) {
     const token = refreshGrant(data)
     await tx.session.create({ data: { ...data, digest: mac(token) } })
     return { s: data, token, user: { id: u.id, email: u.email, displayName: u.displayName } }
-  })
-  return { ...grant(res, result.s, result.token), user: result.user }
 }
 export async function rotate(req, res, logout = false) {
   checkOrigin(req)

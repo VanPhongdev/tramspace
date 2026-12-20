@@ -175,6 +175,7 @@ export function body(n, legacy) {
         reason: z.enum(['SPAM', 'ABUSE', 'FRAUD', 'OTHER']),
         note: z.string().trim().max(500).optional(),
       }),
+112:schema({intent:z.enum(['login','link']),currentPassword:z.string().min(1).max(128).optional()}),114:schema({currentPassword:z.string().min(1).max(128)}),
       85: schema({ userId: uuid }),
       88: schema({ text: z.string().trim().min(1).max(4000) }),
       89: schema({ throughSeq: z.int().positive() }),
@@ -216,6 +217,7 @@ export function body(n, legacy) {
   )
 }
 export function query(n, legacy) {
+  if(n===113)return schema({state:z.string().min(40).max(100),code:z.string().min(1).max(4096),scope:z.string().optional(),authuser:z.string().optional(),prompt:z.string().optional(),hd:z.string().optional(),iss:z.string().optional()})
   if (n === 97)
     return schema({
       after: z
@@ -250,7 +252,7 @@ export function query(n, legacy) {
       : {},
   )
 }
-export const publicIds = [1, 2, 3, 9, 10, 11, 12, 13]
+export const publicIds = [112,113,1, 2, 3, 9, 10, 11, 12, 13]
 export const success = (n, legacy) =>
   n === 1 || (!legacy && [22, 23, 37, 39, 49, 42, 67, 72, 88, 98, 107].includes(n))
     ? 201
@@ -274,6 +276,7 @@ const fields = {
   Message: 'id senderId conversationId seq text createdAt',
   Presence: 'id online',
   Sync: 'throughSeq reset',
+OAuthStart:'url',
   Topic: 'id name',
   Trend: 'id name authors posts',
   Candidate: 'id displayName? username?',
@@ -292,7 +295,7 @@ const fields = {
   Notification: 'id kind seq actor read createdAt postId? shareId?',
   Block: 'id name',
   SearchResult: 'id name? handle? avatarRef? actor? snippet?',
-  Settings: 'locale notifications version canReview',
+  Settings: 'locale notifications version canReview roles? identities?',
   Privacy: 'friendList defaultAudience version',
   AccountState: 'state nextAction challengeId?',
   SessionGrant: 'accessToken expiresAt sessionId self',
@@ -342,7 +345,7 @@ const typeOf = (k) =>
           'self',
         ].includes(k)
       ? 'object'
-      : ['links', 'assets', 'reservations', 'actions'].includes(k)
+      : ['roles','identities','links', 'assets', 'reservations', 'actions'].includes(k)
         ? 'array'
         : [
               'seq',
@@ -397,7 +400,7 @@ for (const [n, method, path, dto] of routes) {
     name,
     in: 'path',
     required: true,
-    schema: { type: 'string', ...(name === 'handle' ? {} : { format: 'uuid' }) },
+    schema: { type: 'string', ...(name==='provider'?{enum:['google','github']}:name === 'handle' ? {} : { format: 'uuid' }) },
   }))
   for (const [name, schema] of Object.entries(json(query(n, false)).properties))
     params.push({
@@ -473,6 +476,7 @@ for (const [n, method, path, dto] of routes) {
       default: { description: 'error.code, messageKey, fields, requestId' },
     },
   }
+  if(n===113)op.responses={303:{description:'Redirect to configured client'},400:{description:'Invalid callback'}}
   if (n === 26) {
     op.responses[206] = { description: 'Single byte range', content: { 'image/webp': {} } }
     params.push({ name: 'Range', in: 'header', schema: { type: 'string' } })

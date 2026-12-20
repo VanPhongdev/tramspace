@@ -1,3 +1,4 @@
+import Identities from './Identities'
 import { copy } from '../lib/copy'
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
@@ -222,7 +223,7 @@ export default function LoginPage({ mode }) {
         </button>
         {login ? (
           <>
-            <Link to="/forgot">{t(copy.forgotPassword)}</Link>
+            <Identities/><Link to="/forgot">{t(copy.forgotPassword)}</Link>
             <Link to="/verify">{t(copy.verifyEmail)}</Link>
             <hr />
             <Link className="soft" to="/register">

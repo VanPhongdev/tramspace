@@ -239,3 +239,30 @@ test('AC22 AC23 AC28 one pair, two sockets, replay and revocation', async () => 
     hub.close()
   }
 }, 20000)
+
+test('AC31 mocked providers, one time state and explicit identity binding',async()=>{
+ const {vi}=await import('vitest')
+ vi.stubEnv('API_PUBLIC_URL','http://localhost:3000')
+ try{
+ for(const provider of ['google','github']){
+ for(const suffix of ['_CLIENT_ID','_CLIENT_SECRET'])vi.stubEnv(provider.toUpperCase()+suffix,randomUUID())
+ const url='/auth/oauth/'+provider
+ const subject=String(Date.now())
+ vi.stubGlobal('fetch',async (url,options)=>Response.json(options.method?{access_token:randomUUID()}:{sub:subject,id:Number(subject)}))
+ async function runFlow(intent){
+ const csrf=await api.get(base+'/auth/csrf')
+ const start=await send(intent==='link'?r2:null,'post',url+'/start',{intent,...intent==='link'?{currentPassword}:{}}).set('Origin',origin).set('Cookie',csrf.headers['set-cookie'][0].split(';')[0]).set('X-CSRF-Token',data(csrf).csrfToken).expect(200)
+ const params=new URL(data(start).url).searchParams
+ expect(params.get('code_challenge_method')).toBe('S256')
+ const callback=()=>api.get(base+url+'/callback').query({state:params.get('state'),code:randomUUID()}).set('Cookie',start.headers['set-cookie'][0].split(';')[0])
+ const res=await callback().expect(303)
+ await callback().expect(401)
+ return res.headers.location
+ }
+ expect(await runFlow('login')).toBe(origin+'/login?oauth=failed')
+ expect(await runFlow('link')).toBe(origin+'/settings')
+ expect(await runFlow('login')).toBe(origin+'/')
+ await send(r2,'delete','/me/identities/'+provider,{currentPassword}).expect(200)
+ }
+ }finally{vi.unstubAllGlobals();vi.unstubAllEnvs()}
+})

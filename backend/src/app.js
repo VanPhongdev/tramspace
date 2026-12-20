@@ -61,7 +61,7 @@ for (const [n, method, path, tag] of routes) {
   const input = body(n, legacy),
     params = query(n, legacy)
   const guard = (req, res, next) =>
-    publicIds.includes(n) || (n === 4 && !req.headers.authorization)
+    (publicIds.includes(n)&&!(n===112&&req.headers.authorization)) || (n === 4 && !req.headers.authorization)
       ? next()
       : n === 26 && !req.headers.authorization
         ? imageCookie(req, res, next)
@@ -74,7 +74,8 @@ for (const [n, method, path, tag] of routes) {
       const viewer = req.user?.userId
       const auth = [1, 2, 10, 11, 12, 13].includes(n)
       if (auth) await quota(req, res, 'auth', req.ip, 10)
-      if ([117, 120].includes(n)) await quota(req, res, 'reauth', viewer, 5)
+      if (n===112)await quota(req,res,'oauth',req.ip,10)
+      if ([114,117, 120].includes(n)) await quota(req, res, 'reauth', viewer, 5)
       if (n === 67) await quota(req, res, 'report', viewer, 12)
       if (viewer) await quota(req, res, 'user', viewer, 300)
       const id = req.params.id ?? req.params.postId ?? req.params.commentId ?? req.params.userId
