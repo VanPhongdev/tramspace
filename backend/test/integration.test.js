@@ -18,13 +18,14 @@ const {default:redis} = await import('../src/lib/redis.js')
 const {default:app} = await import('../src/app.js')
 const {signAccessToken} = await import('../src/utils/jwt.js')
 const api = request(app)
+const sessions={}
 const users = {}
 const items = {}
 const matrix = manifest.filter(row=>row.operation)
 const fixture = name => ({displayName:'Lab User',email:run+name+'@example.invalid',password:randomUUID()})
 function as(actor,method,path) {
   const call = api[method]('/api'+path)
-  return actor === 'guest' ? call : call.set('Authorization','Bearer '+signAccessToken(users[actor[0]]))
+  return actor === 'guest' ? call : call.set('Authorization','Bearer '+signAccessToken(users[actor[0]],sessions[actor[0]],0))
 }
 async function createItem(scope) {
   const post = await db.post.create({data:{userId:users.A,content:run+scope,visibility:['changed','deleted'].includes(scope)?'PUBLIC':scope}})
@@ -40,7 +41,10 @@ async function createItem(scope) {
   return {p:post.id,c:root.id,r:reply.id}
 }
 beforeAll(async()=>{
-  for(const k of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') users[k]=(await db.user.create({data:fixture(k)})).id
+  for(const k of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
+ users[k]=(await db.user.create({data:{...fixture(k),status:'ACTIVE',isEmailVerified:true}})).id
+ sessions[k]=(await db.session.create({data:{userId:users[k],epoch:0,device:'fixture',digest:randomUUID(),remember:false,expiresAt:new Date(Date.now()+3600000)}})).id
+ }
   for(const [a,b] of ['CA','AD','AE','EA','AG','GA'])
     await db.follow.create({data:{followerId:users[a],followingId:users[b],source:'EXPLICIT'}})
   for(const [a,b] of ['FA','AI','GA','HA'])

@@ -8,6 +8,13 @@ datasource db {
 }
 
 model User {
+  epoch Int @default(0)
+  version Int @default(1)
+  links String[] @default([])
+  linksPublic Boolean @default(false)
+  sessions Session[]
+  challenges Challenge[]
+  assets Asset[]
   id               String          @id @default(uuid()) @db.Uuid
   email            String          @unique @db.VarChar(255)
   password         String
@@ -24,7 +31,7 @@ model User {
   username         String?         @unique @db.VarChar(30)
   usernameUpdatedAt DateTime?      @map("username_updated_at") @db.Timestamp(6)
   isEmailVerified  Boolean?        @default(false) @map("is_email_verified")
-  status           String?         @default("ACTIVE") @db.VarChar(20)
+  status           String?         @default("PENDING_EMAIL") @db.VarChar(20)
   followersCount   Int?            @default(0) @map("followers_count")
   followingCount   Int?            @default(0) @map("following_count")
   friendsCount     Int?            @default(0) @map("friends_count")
@@ -78,6 +85,7 @@ model OtpCode {
 }
 
 model Post {
+  version Int @default(1)
   id           String     @id @default(uuid()) @db.Uuid
   userId       String     @map("user_id") @db.Uuid
   content      String?
@@ -101,6 +109,8 @@ model Post {
 }
 
 model Media {
+  assetId String? @unique @db.Uuid
+  asset Asset? @relation(fields:[assetId],references:[id],onDelete:Restrict)
   id                 String    @id @default(uuid()) @db.Uuid
   postId             String    @map("post_id") @db.Uuid
   imageUrl           String    @map("image_url")
@@ -207,4 +217,74 @@ model FriendRequest {
   @@index([senderId], map: "idx_friend_requests_sender")
   @@index([receiverId], map: "idx_friend_requests_receiver")
   @@map("friend_requests")
+}
+
+model Session {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  epoch Int
+  device String
+  digest String @unique
+  generation Int @default(0)
+  remember Boolean
+  createdAt DateTime @default(now())
+  lastActiveAt DateTime @default(now())
+  expiresAt DateTime
+  revokedAt DateTime?
+  @@index([userId,revokedAt])
+}
+model Challenge {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  purpose String
+  digest String
+  attempts Int @default(0)
+  expiresAt DateTime
+  usedAt DateTime?
+  @@index([userId,purpose,usedAt])
+}
+model Asset {
+  id String @id @default(uuid()) @db.Uuid
+  ownerId String @db.Uuid
+  owner User @relation(fields:[ownerId],references:[id],onDelete:Restrict)
+  draftId String @db.Uuid
+  purpose String
+  state String @default("RESERVED")
+  providerRef String @unique
+  mime String
+  size Int
+  width Int
+  height Int
+  media Media?
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  @@index([state,expiresAt])
+  @@index([ownerId,draftId])
+}
+model Receipt {
+  key String @id
+  digest String
+  result Json
+  expiresAt DateTime
+  @@index([expiresAt])
+}
+model Outbox {
+  id String @id @default(uuid()) @db.Uuid
+  uniqueKey String @unique
+  topic String
+  version Int @default(1)
+  payload Json
+  state String @default("WAITING")
+  attempts Int @default(0)
+  availableAt DateTime @default(now())
+  lease String?
+  createdAt DateTime @default(now())
+  @@index([state,availableAt])
+}
+model Inbox {
+  eventId String @id @db.Uuid
+  topic String
+  receivedAt DateTime @default(now())
 }
