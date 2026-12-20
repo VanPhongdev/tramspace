@@ -1,179 +1,80 @@
-import AppError from '../../utils/AppError.js';
 import prisma from '../../lib/prisma.js'
+import AppError from '../../utils/AppError.js'
+import { acceptedBy, actorFields, memberScope, missing } from '../../policies/content.js'
 
-export const sendFriendRequest = async (senderId, receiverId) => {
-  if (senderId === receiverId) throw new AppError('Không thể tự kết bạn', 400)
-  const receiver = await prisma.user.findUnique({ where: { id: receiverId } })
-  if (!receiver) throw new AppError('Người dùng không tồn tại', 404)
-
-  // Kiểm tra xem đã có request nào chưa
-  const existingReq = await prisma.friendRequest.findFirst({
-    where: {
-      OR: [
-        { senderId, receiverId },
-        { senderId: receiverId, receiverId: senderId }
-      ]
+// An ACCEPTED request is the canonical friendship in M1. Lock both endpoints
+// in UUID order so overlapping pairs cannot lose a user's counter updates.
+const directions = (a,b) => [{senderId:a,receiverId:b},{senderId:b,receiverId:a}]
+async function pair(a,b,work,allowBlocked=false) {
+  if (a===b) throw new AppError('Không thể thao tác với chính mình',400)
+  return prisma.$transaction(async db => {
+    const users = await db.$queryRaw`SELECT id,status FROM users WHERE id IN (${a}::uuid,${b}::uuid) ORDER BY id FOR UPDATE`
+    if (users.length !== 2 || users.some(u=>u.status!=='ACTIVE' && (!allowBlocked || u.id===a))) throw missing()
+    if (!allowBlocked && !await db.user.findFirst({where:{id:b,...memberScope(a)},select:{id:true}})) throw missing()
+    await work(db)
+    for (const id of [a,b]) {
+      const followingCount = await db.follow.count({where:{followerId:id,suppressed:false}})
+      const followersCount = await db.follow.count({where:{followingId:id,suppressed:false}})
+      const friendsCount = await db.friendRequest.count({where:{status:'ACCEPTED',OR:[{senderId:id},{receiverId:id}]}})
+      await db.user.update({where:{id},data:{followingCount,followersCount,friendsCount},select:{id:true}})
     }
+    return {success:true}
   })
+}
 
-  if (existingReq) {
-    if (existingReq.status === 'ACCEPTED') throw new AppError('Đã là bạn bè', 400)
-    if (existingReq.status === 'PENDING') throw new AppError('Đã có lời mời kết bạn', 400)
-    // Nếu REJECTED thì có thể cho phép gửi lại (cập nhật status thành PENDING)
-    if (existingReq.status === 'REJECTED') {
-      return prisma.friendRequest.update({
-        where: { id: existingReq.id },
-        data: { status: 'PENDING', senderId, receiverId, createdAt: new Date() }
-      })
-    }
+export const sendFriendRequest = (a,b) => pair(a,b,async db=>{
+  const active = await db.friendRequest.findFirst({where:{OR:directions(a,b),status:{in:['ACCEPTED','PENDING']}}})
+  if (active?.senderId===a && active.status==='PENDING') return
+  if (active) throw new AppError('Đã có quan hệ hoặc lời mời',409)
+  await db.friendRequest.create({data:{senderId:a,receiverId:b,status:'PENDING'}})
+})
+
+export const cancelFriendRequest = (a,b) => pair(a,b,db=>
+  db.friendRequest.deleteMany({where:{senderId:a,receiverId:b,status:'PENDING'}}))
+export const rejectFriendRequest = (a,b) => pair(a,b,db=>
+  db.friendRequest.updateMany({where:{senderId:b,receiverId:a,status:'PENDING'},data:{status:'REJECTED'}}))
+
+export const acceptFriendRequest = (a,b) => pair(a,b,async db=>{
+  const where = {senderId:b,receiverId:a}
+  const result = await db.friendRequest.updateMany({where:{...where,status:'PENDING'},data:{status:'ACCEPTED'}})
+  if (!result.count) {
+    if (await db.friendRequest.findFirst({where:{...where,status:'ACCEPTED'}})) return
+    throw missing()
   }
+  await db.follow.createMany({data:[edge(a,b),edge(b,a)].map(e=>({...e,source:'FRIENDSHIP'})),skipDuplicates:true})
+})
 
-  return prisma.friendRequest.create({
-    data: { senderId, receiverId, status: 'PENDING' }
+const edge = (followerId,followingId) => ({followerId,followingId})
+export const followUser = (a,b) => pair(a,b,db=>db.follow.upsert({
+  where:{followerId_followingId:edge(a,b)},
+  create:{...edge(a,b),source:'EXPLICIT'},
+  update:{source:'EXPLICIT',suppressed:false}
+}))
+export const unfollowUser = (a,b) => pair(a,b,db=>db.follow.updateMany({
+  where:edge(a,b),data:{suppressed:true}
+}))
+
+export const unfriend = (a,b) => pair(a,b,async db=>{
+  const removed = await db.friendRequest.deleteMany({where:{OR:directions(a,b),status:'ACCEPTED'}})
+  if (removed.count) await db.follow.deleteMany({where:{OR:[edge(a,b),edge(b,a)],source:'FRIENDSHIP'}})
+})
+
+export const blockUser = (a,b) => pair(a,b,async db=>{
+  const key={actorId:a,targetId:b}
+  await db.block.upsert({where:{actorId_targetId:key},create:key,update:{}})
+  await db.friendRequest.deleteMany({where:{OR:directions(a,b),status:{in:['ACCEPTED','PENDING']}}})
+  // Keep even legacy UNKNOWN rows for reconciliation. Unblock never reactivates them.
+  await db.follow.updateMany({where:{OR:[edge(a,b),edge(b,a)]},data:{suppressed:true}})
+},true)
+export const unblockUser = (a,b) => pair(a,b,db=>db.block.deleteMany({where:{actorId:a,targetId:b}}),true)
+
+export async function getUserFriends(id, viewer) {
+  const owner = await prisma.user.findFirst({where:{id,...memberScope(viewer),OR:[
+    {id:viewer},{friendListVisibility:'PUBLIC'},{friendListVisibility:'FRIENDS',...acceptedBy(viewer)}
+  ]},select:{id:true}})
+  if (!owner) throw missing()
+  const friends = await prisma.user.findMany({
+    where:{...memberScope(viewer),...acceptedBy(id)},select:actorFields
   })
-}
-
-export const cancelFriendRequest = async (senderId, receiverId) => {
-  const req = await prisma.friendRequest.findFirst({
-    where: { senderId, receiverId, status: 'PENDING' }
-  })
-  if (!req) throw new AppError('Không tìm thấy lời mời kết bạn', 400)
-
-  return prisma.friendRequest.delete({ where: { id: req.id } })
-}
-
-export const acceptFriendRequest = async (receiverId, senderId) => {
-  const req = await prisma.friendRequest.findFirst({
-    where: { senderId, receiverId, status: 'PENDING' }
-  })
-  if (!req) throw new AppError('Không tìm thấy lời mời kết bạn', 400)
-
-  await prisma.$transaction(async (tx) => {
-    // Update status to ACCEPTED
-    await tx.friendRequest.update({
-      where: { id: req.id },
-      data: { status: 'ACCEPTED' }
-    })
-
-    // Mutual Follow (only create if not exists)
-    const existingFollowA = await tx.follow.findFirst({ where: { followerId: senderId, followingId: receiverId } });
-    const existingFollowB = await tx.follow.findFirst({ where: { followerId: receiverId, followingId: senderId } });
-
-    await tx.follow.createMany({
-      data: [
-        { followerId: senderId, followingId: receiverId },
-        { followerId: receiverId, followingId: senderId }
-      ],
-      skipDuplicates: true
-    })
-
-    // Increment friends count
-    await tx.user.updateMany({
-      where: { id: { in: [senderId, receiverId] } },
-      data: { friendsCount: { increment: 1 } }
-    })
-
-    // Increment following/followers only if they didn't follow each other before
-    if (!existingFollowA) {
-      await tx.user.update({ where: { id: senderId }, data: { followingCount: { increment: 1 } } });
-      await tx.user.update({ where: { id: receiverId }, data: { followersCount: { increment: 1 } } });
-    }
-    if (!existingFollowB) {
-      await tx.user.update({ where: { id: receiverId }, data: { followingCount: { increment: 1 } } });
-      await tx.user.update({ where: { id: senderId }, data: { followersCount: { increment: 1 } } });
-    }
-  })
-
-  return { success: true }
-}
-
-export const rejectFriendRequest = async (receiverId, senderId) => {
-  const req = await prisma.friendRequest.findFirst({
-    where: { senderId, receiverId, status: 'PENDING' }
-  })
-  if (!req) throw new AppError('Không tìm thấy lời mời kết bạn', 400)
-
-  return prisma.friendRequest.update({
-    where: { id: req.id },
-    data: { status: 'REJECTED' }
-  })
-}
-
-export const unfriend = async (userId1, userId2) => {
-  const req = await prisma.friendRequest.findFirst({
-    where: {
-      OR: [
-        { senderId: userId1, receiverId: userId2, status: 'ACCEPTED' },
-        { senderId: userId2, receiverId: userId1, status: 'ACCEPTED' }
-      ]
-    }
-  })
-  if (!req) throw new AppError('Hai người chưa là bạn bè', 400)
-
-  await prisma.$transaction(async (tx) => {
-    // Delete FriendRequest
-    await tx.friendRequest.delete({ where: { id: req.id } })
-
-    // Decrement friends count
-    await tx.user.updateMany({
-      where: { id: { in: [userId1, userId2] } },
-      data: { friendsCount: { decrement: 1 } }
-    })
-
-    // Check existing follows
-    const followA = await tx.follow.findFirst({ where: { followerId: userId1, followingId: userId2 } });
-    const followB = await tx.follow.findFirst({ where: { followerId: userId2, followingId: userId1 } });
-
-    // Remove mutual follow
-    await tx.follow.deleteMany({
-      where: {
-        OR: [
-          { followerId: userId1, followingId: userId2 },
-          { followerId: userId2, followingId: userId1 }
-        ]
-      }
-    })
-
-    // Decrement precisely
-    if (followA) {
-      await tx.user.update({ where: { id: userId1 }, data: { followingCount: { decrement: 1 } } });
-      await tx.user.update({ where: { id: userId2 }, data: { followersCount: { decrement: 1 } } });
-    }
-    if (followB) {
-      await tx.user.update({ where: { id: userId2 }, data: { followingCount: { decrement: 1 } } });
-      await tx.user.update({ where: { id: userId1 }, data: { followersCount: { decrement: 1 } } });
-    }
-  })
-
-  return { success: true }
-}
-
-export const getUserFriends = async (userId) => {
-  const requests = await prisma.friendRequest.findMany({
-    where: {
-      OR: [
-        { senderId: userId },
-        { receiverId: userId }
-      ],
-      status: 'ACCEPTED'
-    },
-    include: {
-      sender: {
-        select: { id: true, displayName: true, email: true, avatarUrl: true, username: true }
-      },
-      receiver: {
-        select: { id: true, displayName: true, email: true, avatarUrl: true, username: true }
-      }
-    }
-  })
-
-  return requests.map(req => {
-    const friend = req.senderId === userId ? req.receiver : req.sender
-    return {
-      id: friend.id,
-      name: friend.displayName || friend.email || 'Người dùng',
-      username: friend.username || null,
-      avatarUrl: friend.avatarUrl || null,
-    }
-  })
+  return friends.map(({id,displayName:name,username,avatarUrl})=>({id,name,username,avatarUrl}))
 }

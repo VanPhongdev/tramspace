@@ -43,7 +43,7 @@ export const unfriendHandler = async (req, res, next) => {
 // GET /api/friends/user/:id
 export const getUserFriendsHandler = async (req, res, next) => {
   try {
-    const result = await friendsService.getUserFriends(req.params.id)
+    const result = await friendsService.getUserFriends(req.params.id, req.user.userId)
     res.json({ success: true, data: result })
   } catch (err) { next(err) }
 }

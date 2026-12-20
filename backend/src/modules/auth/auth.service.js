@@ -13,14 +13,14 @@ export const register = async ({ email, password, displayName, gender, dateOfBir
   const hashed = await bcrypt.hash(password, 12)
   const user = await prisma.user.create({
     data: { email, displayName, password: hashed, gender, dateOfBirth },
-    select: { id: true, email: true, displayName: true, gender: true, dateOfBirth: true }
+    select: { id: true, displayName: true }
   })
   return user
 }
 
 export const login = async ({ email, password }) => {
   const user = await prisma.user.findUnique({ where: { email } })
-  if (!user) throw new AppError('Email hoặc mật khẩu không đúng', 401)
+  if (user?.status !== 'ACTIVE') throw new AppError('Email hoặc mật khẩu không đúng', 401)
 
   const valid = await bcrypt.compare(password, user.password)
   if (!valid) throw new AppError('Email hoặc mật khẩu không đúng', 401)
@@ -36,6 +36,7 @@ export const login = async ({ email, password }) => {
 
 export const refresh = async (token) => {
   const { userId } = verifyRefreshToken(token)
+  if (!await prisma.user.count({where:{id:userId,status:'ACTIVE'}})) throw new AppError('Phiên không hợp lệ',401)
   const stored = await redis.get(`rt:${userId}`)
   if (!stored || stored !== token) throw new AppError('Refresh token không hợp lệ', 401)
 

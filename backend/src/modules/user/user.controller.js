@@ -33,7 +33,7 @@ export const updateUsernameHandler = async (req, res, next) => {
     const user = await userService.updateUsername(req.user.userId, username)
     res.json({ success: true, data: user })
   } catch (err) {
-    if (err.status) {
+    if (err.status === 429) {
       return res.status(err.status).json({
         success: false,
         message: err.message,

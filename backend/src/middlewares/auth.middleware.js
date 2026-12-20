@@ -1,29 +1,16 @@
 import { verifyAccessToken } from '../utils/jwt.js'
+import prisma from '../lib/prisma.js'
 
-export const authenticate = (req, res, next) => {
-  const header = req.headers.authorization
-  if (!header?.startsWith('Bearer ')) {
-    return res.status(401).json({ message: 'Không có access token' })
-  }
+export async function authenticate(req,res,next) {
+  const token = req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1]
+  let id
   try {
-    const payload = verifyAccessToken(header.split(' ')[1])
-    req.user = payload   // { userId }
-    next()
+    id = verifyAccessToken(token).userId
   } catch {
-    res.status(401).json({ message: 'Token không hợp lệ hoặc đã hết hạn' })
+    return res.status(401).json({message:'Phiên không hợp lệ'})
   }
-}
-
-export const softAuthenticate = (req, res, next) => {
-  const header = req.headers.authorization
-  if (!header?.startsWith('Bearer ')) {
-    return next()
-  }
-  try {
-    const payload = verifyAccessToken(header.split(' ')[1])
-    req.user = payload
-  } catch {
-    // ignore
-  }
+  if (!id || !await prisma.user.count({where:{id,status:'ACTIVE'}}))
+    return res.status(401).json({message:'Phiên không hợp lệ'})
+  req.user = {userId:id}
   next()
 }

@@ -1,42 +1,15 @@
+import { actorFields, memberScope } from '../../policies/content.js'
+export { followUser, unfollowUser } from '../friends/friends.service.js'
 import AppError from '../../utils/AppError.js';
-import cloudinary from 'cloudinary'
 import prisma from '../../lib/prisma.js'
 
-cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-  api_key: process.env.CLOUDINARY_API_KEY,
-  api_secret: process.env.CLOUDINARY_API_SECRET,
-})
 
-// Tích public_id từ Cloudinary URL
-const extractPublicId = (url) => {
-  if (!url) return null
-  try {
-    const parts = url.split('/upload/')
-    if (parts.length < 2) return null
-    const afterUpload = parts[1]
-    const withoutVersion = afterUpload.replace(/^v\d+\//, '')
-    const withoutExt = withoutVersion.replace(/\.[^/.]+$/, '')
-    return withoutExt
-  } catch {
-    return null
-  }
-}
-
-const deleteFromCloudinary = async (url) => {
-  const publicId = extractPublicId(url)
-  if (!publicId) return
-  try {
-    await cloudinary.v2.uploader.destroy(publicId)
-  } catch (err) {
-    console.error('media_cleanup_failed')
-  }
-}
-
-// Select chung cho các query trả về user info
+// Private fields are restricted to the authenticated owner.
 const USER_SELECT = {
   id: true,
   email: true,
+  friendListVisibility: true,
+  presenceEnabled: true,
   username: true,
   usernameUpdatedAt: true,
   displayName: true,
@@ -72,17 +45,19 @@ export const getUserById = async (userId) => {
 export const getProfileByHandle = async (handle, requesterId = null) => {
   const isUuid = UUID_REGEX.test(handle)
   const user = await prisma.user.findUnique({
-    where: isUuid ? { id: handle } : { username: handle },
-    select: USER_SELECT
+    where: { ...(isUuid ? { id: handle } : { username: handle }), ...memberScope(requesterId) },
+    select: { ...actorFields, bio: true, coverUrl: true }
   })
   if (!user) throw new AppError('Không tìm thấy user', 404)
 
+  if (user.id === requesterId) return getUserById(requesterId)
   let friendshipStatus = 'NONE'
   let isFollowing = false
 
   if (requesterId && requesterId !== user.id) {
     const friendRequest = await prisma.friendRequest.findFirst({
       where: {
+        status: {in:['PENDING','ACCEPTED']},
         OR: [
           { senderId: requesterId, receiverId: user.id },
           { senderId: user.id, receiverId: requesterId }
@@ -99,7 +74,7 @@ export const getProfileByHandle = async (handle, requesterId = null) => {
     }
 
     const follow = await prisma.follow.findFirst({
-      where: { followerId: requesterId, followingId: user.id }
+      where: { followerId: requesterId, followingId: user.id, suppressed:false }
     })
     isFollowing = !!follow
   }
@@ -162,56 +137,4 @@ export const uploadAvatar = async (userId, imageUrl) => {
 
 export const uploadCover = async (userId, imageUrl) => {
   return updateProfile(userId, { coverUrl: imageUrl })
-}
-
-export const followUser = async (followerId, followingId) => {
-  if (followerId === followingId) throw new AppError('Không thể tự theo dõi', 400)
-
-  const target = await prisma.user.findUnique({ where: { id: followingId } })
-  if (!target) throw new AppError('Người dùng không tồn tại', 404)
-
-  try {
-    await prisma.follow.create({
-      data: { followerId, followingId }
-    })
-
-    await prisma.user.update({
-      where: { id: followerId },
-      data: { followingCount: { increment: 1 } }
-    })
-
-    await prisma.user.update({
-      where: { id: followingId },
-      data: { followersCount: { increment: 1 } }
-    })
-
-    return { success: true }
-  } catch (error) {
-    if (error.code === 'P2002') return { success: true } // Already following
-    throw error
-  }
-}
-
-export const unfollowUser = async (followerId, followingId) => {
-  const follow = await prisma.follow.findFirst({
-    where: { followerId, followingId }
-  })
-
-  if (follow) {
-    await prisma.follow.delete({
-      where: { followerId_followingId: { followerId, followingId } }
-    })
-
-    await prisma.user.update({
-      where: { id: followerId },
-      data: { followingCount: { decrement: 1 } }
-    })
-
-    await prisma.user.update({
-      where: { id: followingId },
-      data: { followersCount: { decrement: 1 } }
-    })
-  }
-
-  return { success: true }
 }

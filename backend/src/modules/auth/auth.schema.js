@@ -68,6 +68,7 @@ export const loginSchema = z.object({
 })
 
 export const updateProfileSchema = z.object({
+  friendListVisibility: z.enum(['PUBLIC','PRIVATE','FRIENDS']).optional(),
   displayName: z.string().trim().min(2, 'Họ và tên phải có ít nhất 2 ký tự').max(50, 'Họ tên tối đa 50 ký tự').regex(/^[A-Za-zÀ-Ỹà-ỹ]+(?: [A-Za-zÀ-Ỹà-ỹ]+)*$/, 'Họ tên chỉ chứa chữ và khoảng trắng giữa các từ').optional(),
   bio: z.string().trim().max(500, 'Bio tối đa 500 ký tự').optional(),
   hometown: z.string().trim().max(150, 'Quê quán tối đa 150 ký tự').optional(),

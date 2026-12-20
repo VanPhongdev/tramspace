@@ -12,7 +12,7 @@ import {
 const router = Router()
 
 // GET /api/friends/user/:id — công khai, không cần auth
-router.get('/user/:id', getUserFriendsHandler)
+router.get('/user/:id', authenticate, getUserFriendsHandler)
 
 // Các endpoints sau đây cần auth
 router.use(authenticate)
