@@ -42,6 +42,10 @@ model User {
   posts            Post[]
   refreshTokens    RefreshToken[]
   savedPosts       SavedPost[]
+  friendListVisibility String @default("PRIVATE") @map("friend_list_visibility") @db.VarChar(20)
+  presenceEnabled Boolean @default(false) @map("presence_enabled")
+  blocks Block[] @relation("blocker")
+  blockedBy Block[] @relation("blocked")
 
   @@index([followersCount(sort: Desc)], map: "idx_users_followers_count")
   @@index([updatedAt(sort: Desc)], map: "idx_users_updated_at")
@@ -77,7 +81,7 @@ model Post {
   id           String     @id @default(uuid()) @db.Uuid
   userId       String     @map("user_id") @db.Uuid
   content      String?
-  visibility   String?    @default("PUBLIC") @db.VarChar(20)
+  visibility   String?    @default("FRIENDS") @db.VarChar(20)
   likeCount    Int?       @default(0) @map("like_count")
   commentCount Int?       @default(0) @map("comment_count")
   isDeleted    Boolean?   @default(false) @map("is_deleted")
@@ -132,6 +136,7 @@ model Comment {
 }
 
 model PostLike {
+  kind String @default("LIKE") @db.VarChar(12)
   userId    String    @map("user_id") @db.Uuid
   postId    String    @map("post_id") @db.Uuid
   createdAt DateTime? @default(now()) @map("created_at") @db.Timestamp(6)
@@ -154,6 +159,7 @@ model SavedPost {
 }
 
 model CommentLike {
+  kind String @default("LIKE") @db.VarChar(12)
   userId    String    @map("user_id") @db.Uuid
   commentId String    @map("comment_id") @db.Uuid
   createdAt DateTime? @default(now()) @map("created_at") @db.Timestamp(6)
@@ -164,7 +170,19 @@ model CommentLike {
   @@map("comment_likes")
 }
 
+model Block {
+  actorId String @map("actor_id") @db.Uuid
+  targetId String @map("target_id") @db.Uuid
+  actor User @relation("blocker", fields: [actorId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  target User @relation("blocked", fields: [targetId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  @@id([actorId, targetId])
+  @@index([targetId])
+  @@map("blocks")
+}
+
 model Follow {
+  source String @default("UNKNOWN") @db.VarChar(16)
+  suppressed Boolean @default(false)
   followerId  String    @map("follower_id") @db.Uuid
   followingId String    @map("following_id") @db.Uuid
   createdAt   DateTime? @default(now()) @map("created_at") @db.Timestamp(6)
