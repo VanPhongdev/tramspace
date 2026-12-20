@@ -2,6 +2,8 @@ import rateLimit from 'express-rate-limit';
 import { RedisStore } from 'rate-limit-redis';
 import redis from '../lib/redis.js';
 
+const namespace = process.env.NODE_ENV === 'test' ? process.env.TEST_LIMIT_NAMESPACE + ':' : ''
+
 // Limiter for general API endpoints
 export const globalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
@@ -10,7 +12,7 @@ export const globalLimiter = rateLimit({
   legacyHeaders: false,
   store: new RedisStore({
     sendCommand: (...args) => redis.sendCommand(args),
-    prefix: 'rl:global:', // Unique prefix
+    prefix: namespace + 'rl:global:', // Unique prefix
   }),
   message: {
     success: false,
@@ -26,7 +28,7 @@ export const authLimiter = rateLimit({
   legacyHeaders: false,
   store: new RedisStore({
     sendCommand: (...args) => redis.sendCommand(args),
-    prefix: 'rl:auth:', // Unique prefix
+    prefix: namespace + 'rl:auth:', // Unique prefix
   }),
   message: {
     success: false,

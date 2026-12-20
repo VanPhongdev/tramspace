@@ -1,0 +1,45 @@
+name: Security and data regression
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      database:
+        image: postgres:18-bookworm
+        env:
+          POSTGRES_USER: m1lab
+          POSTGRES_DB: m1_fresh
+          POSTGRES_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}-ci
+        ports: ["55581:5432"]
+        options: >-
+          --health-cmd "pg_isready -U m1lab -d m1_fresh"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["56581:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://m1lab:${{ github.run_id }}-${{ github.run_attempt }}-ci@127.0.0.1:55581/m1_fresh
+      REDIS_URL: redis://127.0.0.1:56581/12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - working-directory: backend
+        run: |
+          npm ci
+          npx prisma generate
+          npx prisma migrate deploy
+          npx prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code
+          node --check server.js
+          npm test -- --testTimeout=20000
+      - working-directory: frontend
+        run: |
+          npm ci
+          npm run test:privacy
+          npm run build
+      - run: docker build -t tramspace-backend:ci backend
