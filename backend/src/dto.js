@@ -33,7 +33,7 @@ export async function dto(n, x, { viewer: u, id, req, data }) {
   if ([5, 15, 16, 17, 18, 19, 20].includes(n)) return self(x)
   if (n === 6) return { ...x, current: x.id === req.user.sid, deviceLabel: x.device }
   if (n === 14) return { ...actor(x), coverRef: x.coverUrl }
-  if ([21, 22, 27, 28, 29, 45, 83, 84, 92, 93, 106].includes(n))
+  if ([21, 22, 27, 28, 29, 45, 83, 84, 92, 93, 106, 134].includes(n))
     return {
       ...x,
       author: actor(x.author),

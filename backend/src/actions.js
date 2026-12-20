@@ -19,10 +19,10 @@ import { missing, memberScope, authorizePost, atomic } from './policies/content.
 export async function action(n, ctx) {
   const { req, res, data: d, id, legacy, take, skip, viewer: u } = ctx
   if (n === 133 || (n >= 91 && n <= 96) || (n >= 98 && n <= 111)) return atomic((tx) => network(tx, ctx))
-  if (n >= 115 && n <= 122) return atomic((tx) => administration(tx, ctx))
+  if ((n >= 115 && n <= 122) || [135, 136, 137].includes(n)) return atomic((tx) => administration(tx, ctx))
   if ((n >= 85 && n <= 90) || n === 97) return atomic((tx) => mailbox(tx, ctx))
   if (n >= 112 && n <= 114) return oauth(ctx)
-  if ((n >= 76 && n <= 84) || [130, 131, 132].includes(n)) return visual(ctx)
+  if ((n >= 76 && n <= 84) || [130, 131, 132, 134].includes(n)) return visual(ctx)
   const p = {
     groupId: d.groupId,
     content: d.text ?? d.content,

@@ -138,7 +138,10 @@ async function stream(req, res, id, u) {
       throw new AppError('Range', 416)
     headers.Range = 'bytes=' + ranges[0].start + '-' + ranges[0].end
   }
-  const remote = await fetch(url, { headers, signal: AbortSignal.timeout(180000) })
+  const cancel = new AbortController()
+  res.once('close', () => cancel.abort())
+  if(res.destroyed)return
+  const remote = await fetch(url, { headers, signal: AbortSignal.any([cancel.signal,AbortSignal.timeout(180000)]) })
   if (!remote.ok || !remote.body) throw unavailable()
   res
     .status(remote.status)
@@ -245,6 +248,22 @@ export async function visual({ n, id, viewer: u, req, res, data: d, take }) {
       }))
     )
       throw invalid()
+    if (n === 134) {
+      const post = await tx.post.findFirst({
+        where: { ...postScope(u), id, userId: u, reel: { state: 'READY' } },
+        select: { version: true, reel: { select: { id: true } } },
+      })
+      if (!post) throw missing()
+      if (post.version !== d.version) throw new AppError('Version conflict', 409)
+      await tx.clip.update({ where: { id: post.reel.id }, data: { postId: null, state: 'DELETING' } })
+      return buildPostResponse(
+        await tx.post.update({
+          where: { id },
+          data: { version: { increment: 1 }, reel: { connect: { id: d.clipId } } },
+          include: includeFor(u),
+        }),
+      )
+    }
     if (n === 76) {
       if (d.assetId) await attach(tx, u, d.assetId, 'STORY')
       return tx.story.create({

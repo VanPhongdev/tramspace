@@ -40,6 +40,8 @@ export async function review(tx, n, { viewer: u, id, data: d, query: q }, list) 
   }
   if (n === 68) return tx.report.findMany(list({ reporterId: u }, receipt))
   if (!(await grant(tx, u))) throw new AppError('Không có quyền xử lý', 403)
+  if (n === 69 || n === 70)
+    await tx.$executeRaw`INSERT INTO "AccessRecord" ("actorId",route,"targetId") VALUES (${u}::uuid,${n},${id ?? null}::uuid)`
   const where = { reporterId: { not: u }, ownerId: { not: u }, OR: [{ assigneeId: null }, { assigneeId: u }] }
   if (n === 69) return tx.report.findMany(list({ ...where, state: q.status }, fields))
   const row = await tx.report.findFirst({ where: { ...where, id } })

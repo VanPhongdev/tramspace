@@ -46,10 +46,10 @@ const image = z.strictObject({
 const schema = z.strictObject
 const patch = (shape) => schema(shape).refine((d) => Object.keys(d).some((k) => k !== 'version'))
 export const lists = [
-  77, 84, 86, 87, 90, 91, 92, 93, 94, 95, 99, 104, 106, 108, 115, 118, 119, 121, 6, 21, 27, 35, 36, 38, 45,
-  48, 54, 57, 60, 66, 68, 69, 73, 126, 128,
+  77, 84, 86, 87, 90, 91, 92, 93, 94, 95, 99, 104, 106, 108, 115, 118, 119, 121, 135, 6, 21, 27, 35, 36, 38,
+  45, 48, 54, 57, 60, 66, 68, 69, 73, 126, 128,
 ]
-export const keyed = [88, 22, 23, 37, 39, 49, 42, 67, 72]
+export const keyed = [136, 137, 88, 22, 23, 37, 39, 49, 42, 67, 72]
 export function body(n, legacy) {
   const title = z.string().trim().min(2).max(100)
   const group = { name: title, description: z.string().trim().max(1000), mode: z.enum(['OPEN', 'APPROVAL']) }
@@ -223,6 +223,19 @@ export function body(n, legacy) {
         reason: z.string().trim().min(3).max(500),
         status: z.enum(['ACTIVE', 'LOCKED', 'DISABLED']),
       }),
+      136: schema({
+        targetId: uuid,
+        role: z.enum(['USER_ADMIN', 'MODERATOR', 'ANALYST', 'REVIEWER']),
+        expiresAt: z.iso.datetime(),
+        reason: z.string().trim().min(3).max(500),
+        currentPassword: z.string().min(1).max(128),
+      }),
+      137: schema({
+        action: z.enum(['APPROVE', 'REVOKE']),
+        reason: z.string().trim().min(3).max(500),
+        currentPassword: z.string().min(1).max(128),
+      }),
+      134: schema({ clipId: uuid, version }),
       133: schema({ reason: z.string().trim().min(3).max(500), version }),
       120: schema({
         action: z.literal('RESTORE').optional(),
@@ -328,7 +341,7 @@ export function query(n, legacy) {
 }
 export const publicIds = [82, 112, 113, 1, 2, 3, 9, 10, 11, 12, 13]
 export const success = (n, legacy) =>
-  n === 1 || (!legacy && [22, 23, 37, 39, 49, 42, 67, 72, 76, 83, 130, 88, 98, 107].includes(n))
+  n === 1 || (!legacy && [22, 23, 37, 39, 49, 42, 67, 72, 76, 83, 130, 136, 137, 88, 98, 107].includes(n))
     ? 201
     : [10, 12].includes(n)
       ? 202
@@ -336,7 +349,7 @@ export const success = (n, legacy) =>
 const json = (s) => z.toJSONSchema(s, { io: 'input', unrepresentable: 'any' })
 export const spec = {
   openapi: '3.1.0',
-  info: { title: 'TramSpace', version: '1.2.0' },
+  info: { title: 'TramSpace', version: '1.3.0' },
   components: {
     securitySchemes: {
       access: { type: 'http', scheme: 'bearer' },
@@ -347,7 +360,8 @@ export const spec = {
 }
 const fields = {
   Conversation: 'id peer unread readThrough',
-  Message: 'id senderId conversationId seq text createdAt resourceRef?',
+  GrantEvent: 'id requestId actorId targetId role action reason expiresAt? createdAt',
+  Message: 'id senderId conversationId seq text createdAt resourceRef? unavailable?',
   Presence: 'id online',
   Sync: 'throughSeq reset changes hasMore?',
   OAuthStart: 'url',
@@ -358,7 +372,7 @@ const fields = {
   Candidate: 'id displayName? username?',
   Community: 'id name mode description ownerId version closed',
   Membership: 'id userId role state',
-  Event: 'id ownerId name location startsAt endsAt zone version audience cancelled',
+  Event: 'id ownerId name location startsAt endsAt zone version audience cancelled communityId?',
   Attendance: 'id state',
   ManagedUser: 'id status version createdAt displayName? username?',
   Change: 'id actorId targetId reason previous status createdAt',
@@ -373,17 +387,17 @@ const fields = {
   SearchResult: 'id name? handle? avatarRef? actor? snippet?',
   Settings: 'locale notifications version canReview roles? identities?',
   Privacy: 'presence? friendList defaultAudience version',
-  AccountState: 'state nextAction challengeId?',
+  AccountState: 'state nextAction challengeId? resendAt? serverTime?',
   SessionGrant: 'accessToken expiresAt sessionId self',
   Session: 'id deviceLabel lastActiveAt expiresAt current',
   Self: 'id name email handle verified profile settings version',
   Profile: 'id handle name avatarRef coverRef bio links?',
   Actor: 'id handle name avatarRef',
-  Post: 'id author text assets audience createdAt counts viewerState version',
+  Post: 'id author text assets audience createdAt counts viewerState version groupId? clipId?',
   Comment: 'id postId parentId state author? text? replyCount version',
   Ack: 'ok',
   Csrf: 'csrfToken',
-  Receipt: 'accepted opaqueRequestId nextAction',
+  Receipt: 'accepted opaqueRequestId nextAction resendAt serverTime',
   Asset: 'id kind state dimensions version',
   UploadGrant: 'draftId reservations',
   Request: 'id from to state version actor?',
@@ -392,6 +406,7 @@ const fields = {
 }
 const typeOf = (k) =>
   [
+    'unavailable',
     'presence',
     'hasMore',
     'reset',
@@ -441,6 +456,11 @@ const typeOf = (k) =>
             ].includes(k)
           ? 'integer'
           : [
+                'clipId',
+                'groupId',
+                'communityId',
+                'assetId',
+                'expiresAt',
                 'postId',
                 'shareId',
                 'assigneeId',
@@ -522,6 +542,10 @@ for (const [n, method, path, dto] of routes) {
       73: 'Recipient only. meta.unread after current policy checks',
       74: 'Visible notification, recipient only',
       75: 'Visible notifications for recipient up to sequence',
+      134: 'Author only. Atomically replace with an unattached READY clip under matching post version.',
+      135: 'GRANT_ADMIN only. Immutable chronological audit, newest first.',
+      136: 'GRANT_ADMIN proposes a time-bound role for another verified user. Requires reauthentication.',
+      137: 'Independent approval or immediate revocation by a GRANT_ADMIN. Requires reauthentication.',
       126: 'Current share and source access',
       127: 'Own bookmark only, independent of source access',
       128: 'Visible comment and source',
@@ -557,6 +581,12 @@ for (const [n, method, path, dto] of routes) {
       },
       default: { description: 'error.code, messageKey, fields, requestId' },
     },
+  }
+  op.responses[429].headers = {
+    'Retry-After': { description: 'Remaining wait in seconds, rounded up', schema: { type: 'integer', minimum: 1 } },
+    ...([1, 10, 12].includes(n) ? {
+      'X-Resend-At': { description: 'Present for a delivery cooldown', schema: { type: 'string', format: 'date-time' } },
+    } : {}),
   }
   if (n === 113)
     op.responses = {

@@ -24,7 +24,13 @@ export async function network(tx, { n, id, viewer: u, data: d, req, query: q, ta
   const members = memberScope(u)
   const page = (where, extra = {}) =>
     windowed({ where, take, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], ...extra })
-  const publicPosts = { ...postScope(u), visibility: 'PUBLIC', groupId: null }
+  const publicPosts = {
+    user: members,
+    isDeleted: false,
+    restricted: false,
+    visibility: 'PUBLIC',
+    groupId: null,
+  }
   if (n === 91)
     return tx.topic.findMany(
       page({ name: { startsWith: q.q?.normalize().toLowerCase() }, posts: { some: publicPosts } }),

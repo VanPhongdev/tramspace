@@ -13,7 +13,7 @@ export async function roles(tx, userId) {
       userId,
       user: { status: 'ACTIVE' },
       scope: 'SYSTEM',
-      role: { in: ['USER_ADMIN', 'MODERATOR', 'ANALYST'] },
+      role: { in: ['USER_ADMIN', 'MODERATOR', 'ANALYST', 'GRANT_ADMIN'] },
       revokedAt: null,
       OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
     },
@@ -22,10 +22,13 @@ export async function roles(tx, userId) {
   return grants.map((g) => g.role)
 }
 export async function administration(tx, { viewer: u, n, id, data: d, query: q, take }) {
-  const role = n === 122 ? 'ANALYST' : n >= 119 ? 'MODERATOR' : 'USER_ADMIN'
+  const role = n >= 135 ? 'GRANT_ADMIN' : n === 122 ? 'ANALYST' : n >= 119 ? 'MODERATOR' : 'USER_ADMIN'
   if (!(await roles(tx, u)).includes(role)) throw deny()
+  if ([115, 116, 118, 119, 121, 122, 135].includes(n))
+    await tx.$executeRaw`INSERT INTO "AccessRecord" ("actorId",route,"targetId") VALUES (${u}::uuid,${n},${id ?? null}::uuid)`
   const page = (where, extra = {}) =>
     windowed({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take, ...extra })
+  if (n === 135) return tx.grantEvent.findMany(page({}))
   if (n === 122) {
     const result = {}
     for (const [key, model, where] of [
@@ -86,8 +89,15 @@ export async function administration(tx, { viewer: u, n, id, data: d, query: q, 
   }
   const me = await tx.user.findUniqueOrThrow({ where: { id: u }, select: { password: true } })
   if (!(await bcrypt.compare(d.currentPassword, me.password))) throw deny()
+  if (n === 136 || n === 137) return decideGrant(tx, u, n, id, d)
   if (n === 117) {
-    if (id === u || (await tx.roleGrant.count({ where: { userId: id, revokedAt: null } }))) throw deny()
+    if (
+      id === u ||
+      (await tx.roleGrant.count({
+        where: { userId: id, revokedAt: null, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
+      }))
+    )
+      throw deny()
     const row = await tx.user.findUnique({ where: { id }, select: { ...select, isEmailVerified: true } })
     if (!row) throw missing()
     if (
@@ -147,5 +157,72 @@ export async function administration(tx, { viewer: u, n, id, data: d, query: q, 
   await tx.report.update({ where: { id: r.id }, data: { version } })
   return tx.moderationAction.create({
     data: { reportId: r.id, reviewerId: u, action: 'RESTORE', version, reason: d.reason },
+  })
+}
+
+// The approver role itself is provisioned out of band. No bootstrap from public routes.
+async function decideGrant(tx, actorId, n, id, d) {
+  const reason = d.reason
+  if (n === 136) {
+    const { targetId, role } = d,
+      expiresAt = new Date(d.expiresAt)
+    if (actorId === targetId) throw deny()
+    if (
+      expiresAt <= new Date() ||
+      !(await tx.user.count({ where: { id: targetId, status: 'ACTIVE', isEmailVerified: true } }))
+    )
+      throw conflict()
+    return tx.grantEvent.create({
+      data: { actorId, targetId, role, expiresAt, reason, action: 'PROPOSE', requestId: crypto.randomUUID() },
+    })
+  }
+  const requestId = id,
+    action = d.action
+  const proposal = await tx.grantEvent.findFirst({ where: { requestId, action: 'PROPOSE' } })
+  if (action === 'APPROVE') {
+    if (!proposal) throw missing()
+    const { targetId, role, expiresAt } = proposal
+    if (
+      [targetId, proposal.actorId].includes(actorId) ||
+      !(await roles(tx, proposal.actorId)).includes('GRANT_ADMIN')
+    )
+      throw deny()
+    if (
+      expiresAt <= new Date() ||
+      !(await tx.user.count({ where: { id: targetId, status: 'ACTIVE', isEmailVerified: true } }))
+    )
+      throw conflict()
+    const key = { userId: targetId, role, scope: role === 'REVIEWER' ? 'CORE' : 'SYSTEM' }
+    await tx.roleGrant.updateMany({
+      where: { ...key, revokedAt: null, expiresAt: { lte: new Date() } },
+      data: { revokedAt: new Date() },
+    })
+    if (await tx.roleGrant.count({ where: { OR: [{ id }, { ...key, revokedAt: null }] } })) throw conflict()
+    await tx.roleGrant.create({ data: { id, ...key, expiresAt } })
+    return tx.grantEvent.create({ data: { requestId, actorId, targetId, role, reason, action, expiresAt } })
+  }
+  const row = await tx.roleGrant.findFirst({
+    where: {
+      id,
+      OR: [
+        { scope: 'SYSTEM', role: { in: ['MODERATOR', 'ANALYST', 'USER_ADMIN'] } },
+        { scope: 'CORE', role: 'REVIEWER' },
+      ],
+      revokedAt: null,
+    },
+  })
+  if (!row) throw missing()
+  if (row.userId === actorId) throw deny()
+  await tx.roleGrant.update({ where: { id }, data: { revokedAt: new Date() } })
+  return tx.grantEvent.create({
+    data: {
+      requestId,
+      actorId,
+      targetId: row.userId,
+      role: row.role,
+      reason,
+      action,
+      expiresAt: row.expiresAt,
+    },
   })
 }

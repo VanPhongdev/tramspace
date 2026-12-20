@@ -39,12 +39,18 @@ async function projectMessage(tx, u, { postId, ...message }) {
   const allowed = await tx.post.count({ where: { id: postId, ...postScope(u) } })
   return { ...message, ...(allowed ? { resourceRef: postId } : { unavailable: true }) }
 }
-async function project(tx, u, row) {
+async function project(tx, u, row, counts) {
   const left = row.leftId === u,
     peer = left ? row.right : row.left
-  const unread = await tx.message.count({
-    where: { conversationId: row.id, senderId: peer.id, seq: { gt: left ? row.leftRead : row.rightRead } },
-  })
+  const unread = counts
+    ? (counts.get(row.id) ?? 0)
+    : await tx.message.count({
+        where: {
+          conversationId: row.id,
+          senderId: peer.id,
+          seq: { gt: left ? row.leftRead : row.rightRead },
+        },
+      })
   return {
     id: row.id,
     peer,
@@ -102,25 +108,48 @@ export async function mailbox(tx, { n, viewer: u, id, data: d, query: q, take })
     const rows = await tx.conversation.findMany(
       windowed({ where: visible(u), include, take, orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }] }),
     )
-    return Promise.all(rows.map((row) => project(tx, u, row)))
+    if (!rows.length) return []
+    const counts = await tx.message.groupBy({
+      by: ['conversationId'],
+      where: {
+        OR: rows.map((row) => ({
+          conversationId: row.id,
+          senderId: row.leftId === u ? row.rightId : row.leftId,
+          seq: { gt: row.leftId === u ? row.leftRead : row.rightRead },
+        })),
+      },
+      _count: true,
+    })
+    const map = new Map(counts.map((x) => [x.conversationId, x._count]))
+    return Promise.all(rows.map((row) => project(tx, u, row, map)))
   }
   const row = await tx.conversation.findFirst({ where: { id, ...visible(u) } })
   if (!row) throw missing()
   const left = u === row.leftId,
     peer = left ? row.rightId : row.leftId,
     field = left ? 'leftRead' : 'rightRead'
-  if (n === 87)
-    return Promise.all(
-      (
-        await tx.message.findMany(
-          windowed({
-            where: { conversationId: id, seq: q.afterSeq ? { gt: Number(q.afterSeq) } : undefined },
-            take,
-            orderBy: { seq: 'desc' },
-          }),
-        )
-      ).map((x) => projectMessage(tx, u, x)),
+  if (n === 87) {
+    const messages = await tx.message.findMany(
+      windowed({
+        where: { conversationId: id, seq: q.afterSeq ? { gt: Number(q.afterSeq) } : undefined },
+        take,
+        orderBy: { seq: 'desc' },
+      }),
     )
+    const ids = messages.map((x) => x.postId).filter(Boolean)
+    const visibleIds = new Set(
+      ids.length
+        ? (await tx.post.findMany({ where: { id: { in: ids }, ...postScope(u) }, select: { id: true } })).map(
+            (x) => x.id,
+          )
+        : [],
+    )
+    return messages.map(({ postId, ...message }) =>
+      !postId
+        ? message
+        : { ...message, ...(visibleIds.has(postId) ? { resourceRef: postId } : { unavailable: true }) },
+    )
+  }
   let result = { ok: true }
   if (n === 89) {
     if (d.throughSeq <= row[field]) return result
@@ -148,9 +177,16 @@ export async function mailbox(tx, { n, viewer: u, id, data: d, query: q, take })
 
 export async function invalidate(db, { n, viewer: u, id, req }, result) {
   const recipients = new Set([u])
+  if (n === 59) {
+    for (const peer of await db.user.findMany({
+      where: { ...memberScope(u), ...acceptedBy(u) },
+      select: { id: true },
+    }))
+      recipients.add(peer.id)
+  }
   if ([53, 64, 65, 117].includes(n)) recipients.add(id)
   if (n === 105) recipients.add(req.params.userId)
-  if ([22, 29, 31, 32, 37, 39, 41].includes(n)) {
+  if ([22, 134, 29, 31, 32, 37, 39, 41].includes(n)) {
     const postId = [37, 39, 41].includes(n) ? result.postId : n === 22 ? result.id : id
     if (postId) {
       const post = await db.post.findUnique({

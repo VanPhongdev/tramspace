@@ -68,7 +68,7 @@ export function openStream(server) {
       started = true
       poll()
     })
-    const timer = setInterval(poll, 2000)
+    const timer = setInterval(poll, 850)
     socket.on('disconnect', () => {
       clearInterval(timer)
       redis.zRem(key, socket.id).catch(() => {})

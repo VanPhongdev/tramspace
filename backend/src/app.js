@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto'
 import { origin } from './modules/auth/auth.service.js'
 import { errorHandler } from './middlewares/error.middleware.js'
 import { authenticate, imageCookie } from './middlewares/auth.middleware.js'
-import { quota } from './middlewares/rateLimit.middleware.js'
+import { quota, reserveDelivery } from './middlewares/rateLimit.middleware.js'
 import db from './lib/prisma.js'
 import redis from './lib/redis.js'
 import routes from './routes.js'
@@ -22,9 +22,42 @@ import AppError from './utils/AppError.js'
 import { missing } from './policies/content.js'
 
 const app = express()
-app.use(helmet(), cors({ origin: origin || false, credentials: true }), cookieParser())
+if (process.env.PROXY_HOPS === '1') app.set('trust proxy', 1)
+const buckets = Array.from({ length: 5 }, () => ({ minute: 0, total: 0, errors: 0 }))
+app.locals.metrics = () =>
+  buckets
+    .filter((x) => x.minute > Math.floor(Date.now() / 60000) - 5)
+    .reduce((a, x) => ({ total: a.total + x.total, errors: a.errors + x.errors }), { total: 0, errors: 0 })
+app.use(
+  helmet(),
+  cors({
+    exposedHeaders: ['Retry-After', 'X-Resend-At', 'Date', 'X-Request-Id'],
+    origin: origin || false,
+    credentials: true,
+  }),
+  cookieParser(),
+)
 app.use((req, res, next) => {
   req.requestId = randomUUID()
+  const started = performance.now()
+  res.once('finish', () => {
+    const minute = Math.floor(Date.now() / 60000),
+      i = minute % 5
+    if (buckets[i].minute !== minute) buckets[i] = { minute, total: 0, errors: 0 }
+    buckets[i].total++
+    if (res.statusCode >= 500) buckets[i].errors++
+    if (process.env.NODE_ENV === 'production' && req.path.startsWith('/api/'))
+      console.log(
+        JSON.stringify({
+          event: 'http',
+          requestId: req.requestId,
+          route: req.route?.path || 'unmatched',
+          method: req.method,
+          status: res.statusCode,
+          ms: Math.round(performance.now() - started),
+        }),
+      )
+  })
   res.set({ 'X-Request-Id': req.requestId, 'Cache-Control': 'no-store' })
   const timer = setTimeout(
     () => {
@@ -48,6 +81,7 @@ app.get('/ready', async (_, res) => {
     ]))
   res.status(ok ? 200 : 503).json({ ready: ok })
 })
+if (process.env.PROCESS_ROLE === 'worker') app.use((req, res) => res.sendStatus(404))
 if (process.env.NODE_ENV === 'development') app.use('/docs', swagger.serve, swagger.setup(spec))
 app.get('/api/v1/openapi.json', (_, res) => res.json(spec))
 app.use(
@@ -84,7 +118,7 @@ for (const [n, method, path, tag] of routes) {
       const auth = [1, 2, 10, 11, 12, 13].includes(n)
       if (auth) await quota(req, res, 'auth', req.ip, 10)
       if (n === 112) await quota(req, res, 'oauth', req.ip, 10)
-      if ([114, 117, 120].includes(n)) await quota(req, res, 'reauth', viewer, 5)
+      if ([114, 117, 120, 136, 137].includes(n)) await quota(req, res, 'reauth', viewer, 5)
       if (n === 67) await quota(req, res, 'report', viewer, 12)
       if (viewer) await quota(req, res, 'user', viewer, 300)
       const id = req.params.id ?? req.params.postId ?? req.params.commentId ?? req.params.userId
@@ -96,6 +130,9 @@ for (const [n, method, path, tag] of routes) {
       if (n === 24 && !Buffer.isBuffer(req.body)) throw new AppError('Yêu cầu dữ liệu ảnh', 400)
       const data = n === 82 ? {} : n === 24 ? req.body : input.parse(req.body === undefined ? {} : req.body)
       if (auth && data.email) await quota(req, res, 'email', data.email, 10)
+      const resendAt = [1, 10, 12].includes(n)
+        ? await reserveDelivery(res, data.email, n === 12 ? 'RESET' : 'VERIFY')
+        : null
       if (data?.dateOfBirth) data.dateOfBirth = new Date(data.dateOfBirth)
       const limit = Number(q.limit || 20),
         pg = page(q, viewer, req.path)
@@ -125,8 +162,12 @@ for (const [n, method, path, tag] of routes) {
           .parse((n === 88 && data.clientId) || req.get('Idempotency-Key'))
         output = await receipts.run({ ...ctx, header }, run)
       } else output = await (paged ? pages.run(pg, run) : run())
+      if (resendAt) output = { ...output, resendAt, serverTime: new Date().toISOString() }
       if (res.headersSent || res.destroyed) return
-      if (viewer && [22, 29, 30, 31, 32, 37, 39, 40, 41, 53, 64, 65, 72, 103, 105, 117, 120].includes(n)) {
+      if (
+        viewer &&
+        [22, 29, 30, 31, 32, 37, 39, 40, 41, 53, 59, 134, 64, 65, 72, 103, 105, 117, 120].includes(n)
+      ) {
         const { invalidate } = await import('./modules/mailbox.js')
         await invalidate(db, ctx, output).catch(() => console.error('sync_unavailable'))
       }

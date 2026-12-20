@@ -1,3 +1,4 @@
+import db from '../lib/prisma.js'
 import { roles } from './administration.js'
 import { atomic, actorFields, authorizePost, memberScope, postScope, missing } from '../policies/content.js'
 import { windowed } from '../pagination.js'
@@ -18,7 +19,9 @@ const conflict = () => new AppError('Dữ liệu đã thay đổi', 409)
 export function core(n, ctx) {
   const { viewer: u, id, data: d, query: q, take } = ctx
   const members = memberScope(u)
-  return atomic(async (tx) => {
+  // Search is one read projection. It does not need a serializable write transaction.
+  const execute = n === 60 ? (read) => db.$transaction(read, { isolationLevel: 'RepeatableRead' }) : atomic
+  return execute(async (tx) => {
     const list = (where, select, key = 'id', unique) =>
       windowed({ where, select, orderBy: [{ createdAt: 'desc' }, { [key]: 'desc' }], take }, unique)
     if (n >= 67 && n <= 72) return review(tx, n, ctx, list)

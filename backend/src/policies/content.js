@@ -64,8 +64,10 @@ export async function atomic(work) {
         error.code === 'P2034' ||
         ['40001', '40P01'].includes(error.meta?.code) ||
         /code: "(40001|40P01)"/.test(error.message)
-      if (!conflict || retry >= 4) throw error
-      await new Promise((resolve) => setTimeout(resolve, 5 * (retry + 1)))
+      if (!conflict || retry >= 6) throw error
+      await new Promise((resolve) =>
+        setTimeout(resolve, Math.floor((0.5 + Math.random()) * Math.min(200, 8 * 2 ** retry))),
+      )
     }
   }
 }

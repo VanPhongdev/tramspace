@@ -157,7 +157,7 @@ test('SEC-02 credentials stay out of logs and server errors',async()=>{
   const writes=[]
   const spies=['error','log','warn','info'].map(k=>vi.spyOn(console,k).mockImplementation((...a)=>writes.push(a)))
   try {
-    for(const status of [201,409]){
+    for(const status of [201,429]){
       const res=await api.post('/api/auth/register').send(form)
       expect(res.status).toBe(status)
       expect(JSON.stringify(res.body).includes(marker)).toBe(false)

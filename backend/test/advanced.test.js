@@ -35,7 +35,7 @@ const send = (actor, method, url, data, key = randomUUID()) => {
 const data = (r) => r.body.data
 let a, b, c, r, r2
 beforeAll(async () => {
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 10; i++) {
     const { id } = await db.user.create({
       data: {
         email: run + i + '@example.invalid',
@@ -222,6 +222,11 @@ test('AC22 AC23 AC28 one pair, two sockets, replay and revocation', async () => 
       s.emit('subscribe', 0)
       await ready
     }
+    for (const presence of [false, true]) {
+      const { version } = await get(b, '/me/privacy')
+      await send(b, 'patch', '/me/privacy', { version, presence }).expect(200)
+      expect((await get(a, '/presence')).some((x) => x.id === b.id && x.online)).toBe(presence)
+    }
     sockets[0].disconnect()
     const online = await get(a, '/presence')
     expect(online.some((x) => x.id === b.id && x.online)).toBe(true)
@@ -237,6 +242,26 @@ test('AC22 AC23 AC28 one pair, two sockets, replay and revocation', async () => 
     expect((await get(b, '/realtime/sync?after=' + signal.throughSeq)).throughSeq).toBeGreaterThan(
       signal.throughSeq,
     )
+    const group = data(
+      await send(a, 'post', '/communities', { name: 'Walking', mode: 'OPEN', description: 'Walk' }).expect(
+        201,
+      ),
+    )
+    const url = '/communities/' + group.id
+    await send(b, 'put', url + '/members/me').expect(200)
+    const groupPost = data(
+      await send(a, 'post', '/posts', { groupId: group.id, audience: 'PRIVATE', text: 'Trail' }).expect(201),
+    )
+    const shared = data(await send(b,'post','/posts/'+groupPost.id+'/shares',{audience:'PUBLIC'}).expect(201))
+    await send(a,'get','/shares/'+shared.id).expect(200)
+    await send(c,'get','/shares/'+shared.id).expect(404)
+    await send(b,'post','/posts/'+shared.id+'/shares',{audience:'PUBLIC'}).expect(404)
+    await send(a, 'post', path, { resourceRef: groupPost.id }).expect(201)
+    await send(a, 'patch', url + '/members/' + b.id, { action: 'REMOVE' }).expect(200)
+    await send(b,'get','/shares/'+shared.id).expect(404)
+    await send(b,'get','/posts/'+groupPost.id).expect(404)
+    expect((await get(b, path))[0].unavailable).toBe(true)
+    await send(b, 'get', url).expect(404)
     const reference = await publish(a, 'Link')
     await send(a, 'post', path, { resourceRef: reference.id, clientId: randomUUID() }).expect(201)
     expect((await get(b, path))[0].resourceRef).toBe(reference.id)
@@ -345,6 +370,22 @@ test('AC20 AC21 signed metadata callback, replay, ownership and reels', async ()
       const row = data(await send(a, 'post', '/clips', { mime: 'video/mp4', size: 1024 }).expect(201))
       return db.clip.update({ where: { id: row.id }, data: { state: 'PROCESSING' } })
     }
+    await send(a, 'post', '/clips', { mime: 'video/webm', size: 209715201 }).expect(400)
+    const webm = data(await send(a, 'post', '/clips', { mime: 'video/webm', size: 1024 }).expect(201))
+    const webRow = await db.clip.update({ where: { id: webm.id }, data: { state: 'PROCESSING' } })
+    const { complete } = await import('../src/modules/visual.js')
+    await complete(webRow, {
+      type: 'authenticated',
+      resource_type: 'video',
+      public_id: webRow.ref,
+      format: 'webm',
+      video: { codec: 'vp9' },
+      width: 1080,
+      height: 1920,
+      bytes: 1024,
+      duration: 90,
+    })
+    expect((await get(a, '/assets/' + webm.id)).state).toBe('READY')
     const clip = await create()
     const body = { clipId: clip.id, audience: 'PUBLIC', caption: 'Ocean' }
     await send(a, 'post', '/reels', body).expect(422)
@@ -367,6 +408,7 @@ test('AC20 AC21 signed metadata callback, replay, ownership and reels', async ()
       })
       return send(null, 'post', url, info).set('X-Cld-Timestamp', ts).set('X-Cld-Signature', sig)
     }
+    await event(clip, 12).set('X-Cld-Signature', 'invalid').expect(401)
     await event(clip, 12, 601).expect(401)
     await event(clip, 12).expect(200)
     await event(clip, 12).expect(200)
@@ -376,6 +418,17 @@ test('AC20 AC21 signed metadata callback, replay, ownership and reels', async ()
     const bad = await create()
     await event(bad, 301).expect(200)
     expect((await get(a, '/assets/' + bad.id)).state).toBe('FAILED')
+    const path = '/reels/' + reel.id + '/clip'
+    const replace = (actor, row, version = reel.version) =>
+      send(actor, 'put', path, { clipId: row.id, version })
+    await replace(a, bad).expect(422)
+    expect((await get(a, '/posts/' + reel.id)).clipId).toBe(clip.id)
+    const fresh = await create()
+    await event(fresh, 23).expect(200)
+    await replace(a, fresh, reel.version + 1).expect(409)
+    expect((await replace(a, fresh).expect(200)).body.data.clipId).toBe(fresh.id)
+    await event(clip, 10).expect(200)
+    expect((await db.clip.findUnique({ where: { id: clip.id } })).state).toBe('DELETING')
     await send(a, 'post', '/assets/' + bad.id + '/retry').expect(200)
   } finally {
     cloud.config({ api_secret: old })
@@ -414,9 +467,99 @@ test('AC32 AC34 separate grants, account history and old session rejection', asy
   expect(await get(admin, path + '/history')).toHaveLength(2)
   await send(admin, 'get', '/admin/metrics').expect(403)
   const grantRow = await grant(c, 'ANALYST')
+  expect(await get(c, '/admin/metrics?to=2000-01-01T00:00:00.000Z')).toEqual({})
+  expect((await get(c, '/admin/metrics?from=2000-01-01T00:00:00.000Z')).active).toBe(
+    await db.user.count({ where: { status: 'ACTIVE', createdAt: { gte: new Date('2000-01-01') } } }),
+  )
   const stats = await get(c, '/admin/metrics')
   expect(stats.active).toBe(await db.user.count({ where: { status: 'ACTIVE' } }))
   expect(Object.keys(stats).every((x) => ['active', 'posts', 'reports'].includes(x))).toBe(true)
   await db.roleGrant.update({ where: { id: grantRow.id }, data: { revokedAt: new Date() } })
   await send(c, 'get', '/admin/metrics').expect(403)
+})
+
+test('AC33 two independent officers, time bound scope, immediate withdrawal and immutable audit', async () => {
+  const [one, two, target] = actors.slice(7)
+  for (const actor of [one, two]) {
+    await grant(actor, 'GRANT_ADMIN')
+    const user = await db.user.update({
+      where: { id: actor.id },
+      data: { password: await bcrypt.hash(currentPassword, 4) },
+    })
+    const s = await db.session.create({
+      data: {
+        userId: actor.id,
+        epoch: user.epoch,
+        device: 'lab',
+        digest: randomUUID(),
+        expiresAt: new Date(Date.now() + 3600000),
+        remember: false,
+      },
+    })
+    actor.accessToken = signAccessToken(actor.id, s.id, user.epoch)
+  }
+  const url = '/admin/grants',
+    proof = { reason: 'Time limited access', currentPassword }
+  const ask = {
+    ...proof,
+    targetId: target.id,
+    role: 'ANALYST',
+    expiresAt: new Date(Date.now() + 86400000).toISOString(),
+  }
+  await send(target, 'get', url).expect(403)
+  await send(one, 'post', url, { ...ask, targetId: one.id }).expect(403)
+  const { requestId } = data(await send(one, 'post', url, ask).expect(201))
+  const act = (actor, action) => send(actor, 'post', url + '/' + requestId + '/actions', { ...proof, action })
+  await act(one, 'APPROVE').expect(403)
+  await act(two, 'APPROVE').expect(201)
+  await get(target, '/admin/metrics')
+  await send(target, 'get', '/admin/users').expect(403)
+  await act(two, 'REVOKE').expect(201)
+  await send(target, 'get', '/admin/metrics').expect(403)
+  await act(two, 'APPROVE').expect(409)
+  expect((await get(one, url)).filter((x) => x.requestId === requestId)).toHaveLength(3)
+  await expect(db.grantEvent.deleteMany({ where: { requestId } })).rejects.toThrow()
+})
+
+test('AC29 AC30 owner transfer, DST instant, race and removal', async () => {
+  const group = data(
+    await send(a, 'post', '/communities', {
+      name: 'Europe',
+      description: 'Summer walks',
+      mode: 'OPEN',
+    }).expect(201),
+  )
+  const url = '/communities/' + group.id
+  await send(c, 'put', url + '/members/me').expect(200)
+  for (const action of ['PROMOTE', 'DEMOTE'])
+    await send(a, 'patch', url + '/members/' + c.id, { action }).expect(200)
+  await send(a, 'patch', url, { ownerId: c.id, version: group.version }).expect(200)
+  await send(c, 'delete', url + '/members/me').expect(403)
+  expect(await db.membership.count({ where: { groupId: group.id, state: 'ACTIVE', role: 'OWNER' } })).toBe(1)
+  const e = data(
+    await send(c, 'post', '/events', {
+      name: 'Spring walk',
+      location: 'Paris',
+      startsAt: '2035-03-25T00:30:00.000Z',
+      endsAt: '2035-03-25T01:30:00.000Z',
+      zone: 'Europe/Paris',
+      communityId: group.id,
+      audience: 'PUBLIC',
+    }).expect(201),
+  )
+  const path = '/events/' + e.id
+  expect(new Date(e.endsAt) - new Date(e.startsAt)).toBe(3600000)
+  const row = data(
+    await send(c, 'patch', path, { version: e.version, endsAt: '2035-03-25T02:30:00.000Z' }).expect(200),
+  )
+  expect(row.zone).toBe('Europe/Paris')
+  await Promise.all(
+    ['GOING', 'INTERESTED'].map((state) => send(a, 'put', path + '/attendance', { state }).expect(200)),
+  )
+  const answers = await db.attendance.findMany({ where: { eventId: e.id, userId: a.id } })
+  expect(answers).toHaveLength(1)
+  expect(['GOING', 'INTERESTED']).toContain(answers[0].state)
+  expect((await get(c, path))._count.attendees).toBe(Number(answers[0].state === 'GOING'))
+  await send(a, 'delete', url + '/members/me').expect(200)
+  await send(a, 'get', path).expect(404)
 })

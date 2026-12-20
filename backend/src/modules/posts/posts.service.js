@@ -5,7 +5,6 @@ import AppError from '../../utils/AppError.js'
 import prisma from '../../lib/prisma.js'
 import {
   actorFields,
-  acceptedBy,
   memberScope,
   atomic,
   authorizePost,
@@ -14,20 +13,8 @@ import {
 } from '../../policies/content.js'
 import { toggleReaction } from '../../policies/reaction.js'
 
-export function tags(content) {
-  const names = [
-    ...new Set(
-      Array.from(
-        content
-          .normalize()
-          .toLowerCase()
-          .matchAll(/(?:^|[^\p{L}\p{N}_])#([\p{L}\p{M}\p{N}_]{1,64})(?![\p{L}\p{M}\p{N}_])/gu),
-        (m) => m[1],
-      ),
-    ),
-  ]
-  return { connectOrCreate: names.map((name) => ({ where: { name }, create: { name } })) }
-}
+import { tags } from './tags.js'
+export { tags }
 export const buildPostResponse = (post) => ({
   id: post.id,
   clipId: post.reel?.id,
@@ -83,32 +70,39 @@ export function includeFor(userId) {
   }
 }
 
+// Keep aggregate work bounded by the selected page, including block-aware counts.
 async function list(viewer, filter, take, skip) {
   const rows = await prisma.post.findMany(
     windowed({
       where: { AND: [postScope(viewer), filter] },
-      include: includeFor(viewer),
+      include: { ...includeFor(viewer), _count: false },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take,
       skip,
     }),
   )
-  return rows.map(buildPostResponse)
+  if (!rows.length) return []
+  const where = { postId: { in: rows.map((row) => row.id) }, user: memberScope(viewer) }
+  const [comments, likes] = await Promise.all([
+    prisma.comment.groupBy({ by: ['postId'], where: { ...where, isDeleted: false }, _count: true }),
+    prisma.postLike.groupBy({ by: ['postId'], where, _count: true }),
+  ])
+  const counts = (items) => new Map(items.map((x) => [x.postId, x._count]))
+  const c = counts(comments),
+    l = counts(likes)
+  return rows.map((row) =>
+    buildPostResponse({ ...row, _count: { comments: c.get(row.id) ?? 0, likes: l.get(row.id) ?? 0 } }),
+  )
 }
 export const getUserPosts = (userId, limit, offset, viewer) => list(viewer, { userId }, limit, offset)
-export const getFeed = (viewer, take = 12, skip = 0) =>
-  list(
-    viewer,
-    {
-      OR: [
-        { userId: viewer },
-        { user: acceptedBy(viewer) },
-        { user: { followers: { some: { followerId: viewer, suppressed: false } } } },
-      ],
-    },
-    take,
-    skip,
-  )
+export async function getFeed(viewer, take = 12, skip = 0) {
+  // Resolve candidate authors before scanning posts. list rechecks audience, group, blocks and account state.
+  const authors =
+    await prisma.$queryRaw`SELECT following_id AS id FROM follows WHERE follower_id=${viewer}::uuid AND NOT suppressed
+ UNION SELECT sender_id FROM friend_requests WHERE receiver_id=${viewer}::uuid AND status='ACCEPTED'
+ UNION SELECT receiver_id FROM friend_requests WHERE sender_id=${viewer}::uuid AND status='ACCEPTED'`
+  return list(viewer, { userId: { in: [viewer, ...authors.map((x) => x.id)] } }, take, skip)
+}
 
 export async function getPost(id, viewer, tx = prisma) {
   const row = await tx.post.findFirst({ where: { id, ...postScope(viewer) }, include: includeFor(viewer) })

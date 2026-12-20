@@ -158,11 +158,20 @@ test('pending, five attempts, resend, verification expiry, one-time activation',
     dateOfBirth: '2000-02-29',
   }).expect(201)
   const { challengeId } = data(r)
+  const again = { email, password, name: 'Lab Tester', dateOfBirth: '2000-02-29' }
+  await post('/auth/register', again).expect(429)
+  await clear()
+  const receipt = data(await post('/auth/register', again).expect(201))
+  expect(Object.keys(receipt).sort()).toEqual(Object.keys(data(r)).sort())
+  expect(receipt.challengeId).not.toBe(challengeId)
+  expect(await db.user.count({ where: { email } })).toBe(1)
   expect((await web('login', { email, password })).status).toBe(401)
   const code = await catcher(challengeId)
   for (let i = 0; i < 5; i++)
     await post('/auth/verification/confirm', { challengeId, code: '000000' }).expect(422)
   await post('/auth/verification/confirm', { challengeId, code }).expect(422)
+  await post('/auth/verification', { email }).expect(429)
+  await clear()
   const expired = data(await post('/auth/verification', { email }).expect(202)).challengeId
   await db.challenge.update({ where: { id: expired }, data: { expiresAt: new Date(0) } })
   await clear()
@@ -225,6 +234,7 @@ test('recovery expiry, single use and revoke all', async () => {
   const x = await login(),
     y = await login(true)
   for (const expired of [true, false]) {
+    if (!expired) await clear()
     const id = data(await post('/auth/recovery', { email }).expect(202)).challengeId
     const token = await catcher(id)
     if (expired) await db.challenge.update({ where: { id }, data: { expiresAt: new Date(0) } })
@@ -578,4 +588,30 @@ test('AUTH-028/029/039/040 cookie rejection and global quota', async () => {
   await redis.set(keys[0], '299', { EX: 60 })
   await send(a, 'get', '/api/auth/me').expect(200)
   await send(a, 'get', '/api/auth/me').expect(429)
+})
+
+test('delivery quotas separate purposes and preserve the winning challenge', async () => {
+  for (const address of [email, run + 'missing@example.invalid']) {
+    await clear()
+    const results = await Promise.all(
+      [address, address.toUpperCase(), ' ' + address + ' '].map((value) =>
+        post('/auth/recovery', { email: value }),
+      ),
+    )
+    expect(results.map((x) => x.status).sort()).toEqual([202, 429, 429])
+    const winner = data(results.find((x) => x.status === 202))
+    expect(Date.parse(winner.resendAt) - Date.parse(winner.serverTime)).toBeGreaterThan(50000)
+    for (const r of results.filter((x) => x.status === 429))
+      expect(Number(r.headers['retry-after'])).toBeGreaterThan(0)
+    await post('/auth/verification', { email: address }).expect(202)
+    const [key] = await redis.keys(run + ':delivery:RESET:*')
+    await redis.pExpire(key, 2500)
+    const retry = await post('/auth/recovery', { email: address }).expect(429)
+    expect(+retry.headers['retry-after']).toBeLessThanOrEqual(3)
+    if (address === email)
+      expect((await db.challenge.findUniqueOrThrow({ where: { id: winner.challengeId } })).usedAt).toBeNull()
+    await redis.pExpire(key, 1)
+    await new Promise((r) => setTimeout(r, 15))
+    await post('/auth/recovery', { email: address }).expect(202)
+  }
 })

@@ -67,6 +67,10 @@ async function issue(tx, user, purpose) {
 export async function register({ email, password, displayName, gender, dateOfBirth, username }) {
   const hash = await bcrypt.hash(password, 12)
   return db.$transaction(async (tx) => {
+    // A registration receipt never confirms a registered address. Never
+    // mutate an existing account or invalidate its outstanding challenge here.
+    if (await tx.user.findFirst({ where: lookup(email), select: { id: true } }))
+      return { id: randomUUID(), status: 'PENDING_EMAIL', challengeId: randomUUID() }
     const user = await tx.user.create({
       data: { email, password: hash, displayName, gender, dateOfBirth, username, status: 'PENDING_EMAIL' },
     })
