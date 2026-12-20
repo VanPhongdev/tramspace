@@ -1,0 +1,48 @@
+.mailbox {
+  display: grid;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.mailbox > section {
+  min-width: 0;
+  overflow: auto;
+  max-height: calc(100dvh - 165px);
+}
+.mailbox .row,
+.mailbox summary {
+  min-height: 44px;
+  cursor: pointer;
+}
+.mailbox input[type='search'] {
+  width: 100%;
+}
+.mailbox .thread {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: calc(100dvh - 165px);
+}
+.timeline {
+  overflow: auto;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 8px;
+}
+.timeline > div {
+  max-width: 86%;
+  align-self: flex-start;
+  white-space: pre-wrap;
+}
+.timeline > .soft {
+  align-self: flex-end;
+  border-radius: 12px;
+}
+@media (min-width: 1024px) {
+  .mailbox.open {
+    grid-template-columns: minmax(210px, 34%) minmax(0, 1fr);
+  }
+}
+@media (max-width: 1023px) {
+  .mailbox.open > section:first-child {
+    display: none;
+  }
+}

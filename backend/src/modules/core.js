@@ -126,6 +126,7 @@ export function core(n, ctx) {
             where: { id: u, version: d.version },
             data: {
               version: { increment: 1 },
+              presenceEnabled: d.presence,
               friendListVisibility: d.friendList,
               defaultAudience: d.defaultAudience,
               notifications: d.notifications,
@@ -145,7 +146,12 @@ export function core(n, ctx) {
           },
         })
         return privacy
-          ? { version: x.version, friendList: x.friendListVisibility, defaultAudience: x.defaultAudience }
+          ? {
+              version: x.version,
+              presence: x.presenceEnabled,
+              friendList: x.friendListVisibility,
+              defaultAudience: x.defaultAudience,
+            }
           : {
               version: x.version,
               locale: x.locale,

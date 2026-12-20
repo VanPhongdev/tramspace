@@ -46,10 +46,10 @@ const image = z.strictObject({
 const schema = z.strictObject
 const patch = (shape) => schema(shape).refine((d) => Object.keys(d).some((k) => k !== 'version'))
 export const lists = [
-  91, 92, 93, 94, 95, 99, 104, 106, 108, 115, 118, 119, 121, 6, 21, 27, 35, 36, 38, 45, 48, 54, 57, 60, 66,
-  68, 69, 73, 126, 128,
+  86, 87, 90, 91, 92, 93, 94, 95, 99, 104, 106, 108, 115, 118, 119, 121, 6, 21, 27, 35, 36, 38, 45, 48, 54,
+  57, 60, 66, 68, 69, 73, 126, 128,
 ]
-export const keyed = [22, 23, 37, 39, 49, 42, 67, 72]
+export const keyed = [88, 22, 23, 37, 39, 49, 42, 67, 72]
 export function body(n, legacy) {
   const title = z.string().trim().min(2).max(100)
   const group = { name: title, description: z.string().trim().max(1000), mode: z.enum(['OPEN', 'APPROVAL']) }
@@ -162,7 +162,12 @@ export function body(n, legacy) {
       39: schema(legacy ? { content: comment, postId: uuid.optional() } : { text: comment }),
       41: schema({ text: comment, version }),
       42: schema({ audience, note: z.string().trim().max(500).optional() }),
-      59: patch({ friendList: audience.optional(), defaultAudience: audience.optional(), version }),
+      59: patch({
+        presence: z.boolean().optional(),
+        friendList: audience.optional(),
+        defaultAudience: audience.optional(),
+        version,
+      }),
       62: patch({ locale: z.enum(['vi', 'en']).optional(), notifications: z.boolean().optional(), version }),
       67: schema({
         targetType: z.enum(['USER', 'COMMENT', 'POST', 'SHARE']),
@@ -170,6 +175,9 @@ export function body(n, legacy) {
         reason: z.enum(['SPAM', 'ABUSE', 'FRAUD', 'OTHER']),
         note: z.string().trim().max(500).optional(),
       }),
+      85: schema({ userId: uuid }),
+      88: schema({ text: z.string().trim().min(1).max(4000) }),
+      89: schema({ throughSeq: z.int().positive() }),
       98: schema(group),
       101: schema({ ...group, version, closed: z.boolean().optional() }),
       105: schema({ action: z.enum(['APPROVE', 'REMOVE', 'PROMOTE', 'DEMOTE']) }),
@@ -208,6 +216,13 @@ export function body(n, legacy) {
   )
 }
 export function query(n, legacy) {
+  if (n === 97)
+    return schema({
+      after: z
+        .string()
+        .regex(/^\d{1,10}$/)
+        .optional(),
+    })
   const num = z.string().regex(/^\d{1,7}$/)
   if (n === 23 && legacy)
     return schema({ folder: z.enum(['tramspace/avatars', 'tramspace/covers', 'tramspace/posts']).optional() })
@@ -237,7 +252,7 @@ export function query(n, legacy) {
 }
 export const publicIds = [1, 2, 3, 9, 10, 11, 12, 13]
 export const success = (n, legacy) =>
-  n === 1 || (!legacy && [22, 23, 37, 39, 49, 42, 67, 72, 98, 107].includes(n))
+  n === 1 || (!legacy && [22, 23, 37, 39, 49, 42, 67, 72, 88, 98, 107].includes(n))
     ? 201
     : [10, 12].includes(n)
       ? 202
@@ -255,6 +270,10 @@ export const spec = {
   paths: {},
 }
 const fields = {
+  Conversation: 'id peer unread readThrough',
+  Message: 'id senderId conversationId seq text createdAt',
+  Presence: 'id online',
+  Sync: 'throughSeq reset',
   Topic: 'id name',
   Trend: 'id name authors posts',
   Candidate: 'id displayName? username?',
@@ -294,6 +313,8 @@ const fields = {
 }
 const typeOf = (k) =>
   [
+    'reset',
+    'online',
     'closed',
     'cancelled',
     'read',
@@ -315,6 +336,7 @@ const typeOf = (k) =>
           'counts',
           'viewerState',
           'dimensions',
+          'peer',
           'byType',
           'report',
           'self',
@@ -322,7 +344,19 @@ const typeOf = (k) =>
       ? 'object'
       : ['links', 'assets', 'reservations', 'actions'].includes(k)
         ? 'array'
-        : ['seq', 'total', 'version', 'replyCount', 'active', 'authors', 'posts', 'reports'].includes(k)
+        : [
+              'seq',
+              'total',
+              'version',
+              'replyCount',
+              'readThrough',
+              'throughSeq',
+              'unread',
+              'active',
+              'authors',
+              'posts',
+              'reports',
+            ].includes(k)
           ? 'integer'
           : [
                 'postId',

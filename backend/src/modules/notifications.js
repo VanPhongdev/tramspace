@@ -81,6 +81,7 @@ export function consume(event) {
     })
     if (!(await tx.notification.count({ where: { eventId, ...allowed(recipientId) } })))
       await tx.notification.deleteMany({ where: { eventId, recipientId } })
+    else await tx.signal.create({ data: { recipientId, topic: 'refresh' } })
   })
 }
 export async function notices(tx, n, ctx) {

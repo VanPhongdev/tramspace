@@ -1,3 +1,4 @@
+import { mailbox } from './modules/mailbox.js'
 import { network } from './modules/network.js'
 import { administration } from './modules/administration.js'
 import { core } from './modules/core.js'
@@ -17,6 +18,7 @@ export async function action(n, ctx) {
   const { req, res, data: d, id, legacy, take, skip, viewer: u } = ctx
   if ((n >= 91 && n <= 96) || (n >= 98 && n <= 111)) return atomic((tx) => network(tx, ctx))
   if (n >= 115 && n <= 122) return atomic((tx) => administration(tx, ctx))
+  if ((n >= 85 && n <= 90) || n === 97) return atomic((tx) => mailbox(tx, ctx))
   const p = {
     groupId: d.groupId,
     content: d.text ?? d.content,

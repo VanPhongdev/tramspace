@@ -38,7 +38,8 @@ export default function Network() {
   return (
     <>
       <div className="card pad">
-        <Title>{tabs[section][0]}</Title><Link to="/saved">{t('Đã lưu|Saved')}</Link>
+        <Title>{tabs[section][0]}</Title>
+        <Link to="/messages">{t('Tin nhắn|Messages')}</Link> · <Link to="/saved">{t('Đã lưu|Saved')}</Link>
         <div className="row wrap tabs">
           {Object.entries(tabs).map(([key, [label, Icon]]) => (
             <Link key={key} aria-current={section === key ? 'page' : undefined} to={'/discover/' + key}>

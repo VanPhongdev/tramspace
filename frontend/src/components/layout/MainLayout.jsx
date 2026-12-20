@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Outlet, Link, useLocation } from 'react-router-dom'
 import {
   House,
+  MessageCircle,
   Compass,
   Bookmark,
   Users,
@@ -204,6 +205,10 @@ export default function MainLayout() {
       <div className={'layout ' + (pathname === '/' ? 'home' : '')}>
         <nav aria-label={t(copy.navigation)}>
           {nav}
+          <Link to="/messages" aria-label={t('Tin nhắn|Messages')}>
+            <MessageCircle />
+            <span>{t('Tin nhắn|Messages')}</span>
+          </Link>
           <Link to="/saved" aria-label={t(copy.saved)}>
             <Bookmark />
             <span>{t(copy.saved)}</span>

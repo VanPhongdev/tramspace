@@ -11,6 +11,8 @@ import { Failure } from './components/UI'
 const Auth = lazy(() => import('./pages/LoginPage')),
   Profile = lazy(() => import('./pages/ProfilePage')),
   Settings = lazy(() => import('./pages/Settings'))
+import Messages, { Stream } from './pages/Messages'
+import './pages/messages.css'
 import Network from './pages/Network'
 import Operations from './pages/Operations'
 function Workspace() {
@@ -51,10 +53,12 @@ function Workspace() {
   }, [location.key])
   return (
     <QueryClientProvider client={client}>
+      <Stream />
       <Routes>
         <Route path="/operations/:id?" element={<Operations />} />
         <Route path="/review/:id?" element={<Review />} />
         <Route element={<MainLayout />}>
+          <Route path="/messages/:id?" element={<Messages />} />
           <Route path="/discover/:section?/:id?" element={<Network />} />
           <Route path="/connections" element={<Connections />} />
           <Route path="/notifications" element={<Alerts />} />

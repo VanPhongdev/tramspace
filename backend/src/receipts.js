@@ -31,6 +31,7 @@ export async function applyReceipt(tx, work) {
       throw missing()
     if (n === 49 && !(await tx.user.count({ where: { id: id ?? data.userId, ...memberScope(viewer) } })))
       throw missing()
+    if (n === 88) return (await import('./modules/mailbox.js')).replayMessage(tx, viewer, id, r.id)
     if (n === 42) return (await import('./policies/share.js')).readShare(tx, viewer, r.id)
     if (n === 72 && !(await (await import('./modules/reports.js')).grant(tx, viewer))) throw missing()
     if (n === 22) return (await import('./modules/posts/posts.service.js')).getPost(r.id, viewer, tx)
@@ -41,7 +42,7 @@ export async function applyReceipt(tx, work) {
   const output = await work(tx)
   const value = {
     digest,
-    result: [42, 22, 37, 39].includes(n) ? { id: output.id } : JSON.parse(JSON.stringify(output)),
+    result: [88, 42, 22, 37, 39].includes(n) ? { id: output.id } : JSON.parse(JSON.stringify(output)),
     expiresAt: new Date(Date.now() + 86400000),
   }
   await tx.receipt.upsert({ where: { key }, create: { key, ...value }, update: value })

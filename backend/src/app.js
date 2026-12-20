@@ -111,6 +111,10 @@ for (const [n, method, path, tag] of routes) {
         output = await receipts.run({ ...ctx, header }, run)
       } else output = await (paged ? pages.run(pg, run) : run())
       if (res.headersSent) return
+      if(viewer && [22,29,30,31,32,37,39,40,41,53,64,65,72,103,105,117,120].includes(n)){
+        const {invalidate}=await import('./modules/mailbox.js')
+        await invalidate(db,ctx,output).catch(()=>console.error('sync_unavailable'))
+      }
       if (n === 26) {
         res.set({ 'Accept-Ranges': 'bytes', 'Cross-Origin-Resource-Policy': 'same-site' }).type('image/webp')
         if (!req.get('Range')) return res.send(output)

@@ -134,36 +134,108 @@ test('AC09 AC33 independent restoration, rollback and race', async () => {
   expect(await db.moderationAction.count({ where: { reportId: report.id, action: 'RESTORE' } })).toBe(1)
 })
 
-test('AC24–27 distinct public authors and dismissal',async()=>{
- const tag='a'+run.replaceAll('-','')
- for(const user of actors.slice(0,5))await publish(user,'#'+tag+' #'+tag.toUpperCase())
- await publish(a,'#'+tag,'PRIVATE')
- const topic=(await get(c,'/topics?q='+tag))[0]
- expect(await get(c,'/topics/'+topic.id+'/posts')).toHaveLength(5)
- expect(await get(c,'/trends?period=7d')).toContainEqual(expect.objectContaining({name:tag,authors:5,posts:5}))
- expect((await get(a,'/explore')).some(x=>x.visibility!=='PUBLIC')).toBe(false)
- const other=(await get(a,'/suggestions'))[0]
- await send(a,'put','/suggestions/'+other.id+'/dismiss').expect(200)
- expect((await get(a,'/suggestions')).some(x=>x.id===other.id)).toBe(false)
+test('AC24–27 distinct public authors and dismissal', async () => {
+  const tag = 'a' + run.replaceAll('-', '')
+  for (const user of actors.slice(0, 5)) await publish(user, '#' + tag + ' #' + tag.toUpperCase())
+  await publish(a, '#' + tag, 'PRIVATE')
+  const topic = (await get(c, '/topics?q=' + tag))[0]
+  expect(await get(c, '/topics/' + topic.id + '/posts')).toHaveLength(5)
+  expect(await get(c, '/trends?period=7d')).toContainEqual(
+    expect.objectContaining({ name: tag, authors: 5, posts: 5 }),
+  )
+  expect((await get(a, '/explore')).some((x) => x.visibility !== 'PUBLIC')).toBe(false)
+  const other = (await get(a, '/suggestions'))[0]
+  await send(a, 'put', '/suggestions/' + other.id + '/dismiss').expect(200)
+  expect((await get(a, '/suggestions')).some((x) => x.id === other.id)).toBe(false)
 })
-test('AC29 approval, scope and immediate revocation',async()=>{
- const g=data(await send(a,'post','/communities',{name:'Hiking',description:'Walks',mode:'APPROVAL'}).expect(201))
- const path='/communities/'+g.id
- await send(b,'put',path+'/members/me').expect(200)
- await send(b,'get',path+'/posts').expect(404)
- await send(a,'patch',path+'/members/'+b.id,{action:'APPROVE'}).expect(200)
- const p=data(await send(a,'post','/posts',{groupId:g.id,text:'Morning',audience:'PUBLIC'}).expect(201))
- expect((await get(b,path+'/posts'))[0].id).toBe(p.id)
- await send(c,'get','/posts/'+p.id).expect(404)
- await send(b,'delete',path+'/members/me').expect(200)
- await send(b,'get','/posts/'+p.id).expect(404)
+test('AC29 approval, scope and immediate revocation', async () => {
+  const g = data(
+    await send(a, 'post', '/communities', { name: 'Hiking', description: 'Walks', mode: 'APPROVAL' }).expect(
+      201,
+    ),
+  )
+  const path = '/communities/' + g.id
+  await send(b, 'put', path + '/members/me').expect(200)
+  await send(b, 'get', path + '/posts').expect(404)
+  await send(a, 'patch', path + '/members/' + b.id, { action: 'APPROVE' }).expect(200)
+  const p = data(
+    await send(a, 'post', '/posts', { groupId: g.id, text: 'Morning', audience: 'PUBLIC' }).expect(201),
+  )
+  expect((await get(b, path + '/posts'))[0].id).toBe(p.id)
+  await send(c, 'get', '/posts/' + p.id).expect(404)
+  await send(b, 'delete', path + '/members/me').expect(200)
+  await send(b, 'get', '/posts/' + p.id).expect(404)
 })
-test('AC30 unique attendance and cancellation',async()=>{
- const fields={name:'Community',location:'Ha Noi',startsAt:new Date(Date.now()+3600000).toISOString(),endsAt:new Date(Date.now()+7200000).toISOString(),zone:'Asia/Ho_Chi_Minh',audience:'PUBLIC'}
- const e=data(await send(a,'post','/events',fields).expect(201))
- const path='/events/'+e.id
- for(const state of ['INTERESTED','GOING'])await send(b,'put',path+'/attendance',{state}).expect(200)
- expect((await get(b,path))._count.attendees).toBe(1)
- await send(a,'patch',path,{...fields,version:e.version,cancelled:true}).expect(200)
- await send(b,'put',path+'/attendance',{state:'GOING'}).expect(409)
+test('AC30 unique attendance and cancellation', async () => {
+  const fields = {
+    name: 'Community',
+    location: 'Ha Noi',
+    startsAt: new Date(Date.now() + 3600000).toISOString(),
+    endsAt: new Date(Date.now() + 7200000).toISOString(),
+    zone: 'Asia/Ho_Chi_Minh',
+    audience: 'PUBLIC',
+  }
+  const e = data(await send(a, 'post', '/events', fields).expect(201))
+  const path = '/events/' + e.id
+  for (const state of ['INTERESTED', 'GOING'])
+    await send(b, 'put', path + '/attendance', { state }).expect(200)
+  expect((await get(b, path))._count.attendees).toBe(1)
+  await send(a, 'patch', path, { ...fields, version: e.version, cancelled: true }).expect(200)
+  await send(b, 'put', path + '/attendance', { state: 'GOING' }).expect(409)
 })
+test('AC22 AC23 AC28 one pair, two sockets, replay and revocation', async () => {
+  const { openStream } = await import('../src/stream.js')
+  const { io } = await import('socket.io-client')
+  const { once } = await import('node:events')
+  const server = app.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const hub = openStream(server)
+  const sockets = []
+  try {
+    await db.friendRequest.create({ data: { senderId: a.id, receiverId: b.id, status: 'ACCEPTED' } })
+    const start = (x, y) => send(x, 'post', '/conversations', { userId: y.id })
+    const pair = await Promise.all([start(a, b), start(b, a)])
+    expect(pair.map((x) => x.status)).toEqual([200, 200])
+    const id = data(pair[0]).id
+    expect(data(pair[1]).id).toBe(id)
+    const path = '/conversations/' + id + '/messages'
+    await send(c, 'get', path).expect(404)
+    await db.user.update({ where: { id: b.id }, data: { presenceEnabled: true } })
+    for (let i = 0; i < 2; i++) {
+      const s = io('http://127.0.0.1:' + server.address().port, {
+        auth: { token: b.accessToken },
+        forceNew: true,
+        reconnection: false,
+      })
+      sockets.push(s)
+      await once(s, 'connect')
+      const ready = once(s, 'sync')
+      s.emit('subscribe', 0)
+      await ready
+    }
+    sockets[0].disconnect()
+    const online = await get(a, '/presence')
+    expect(online.some((x) => x.id === b.id && x.online)).toBe(true)
+    const updated = once(sockets[1], 'sync')
+    const key = randomUUID()
+    const msg = () => send(a, 'post', path, { text: 'Hello' }, key).expect(201)
+    const sent = data(await msg())
+    expect(data(await msg()).id).toBe(sent.id)
+    const [signal] = await updated
+    expect(Object.keys(signal).sort()).toEqual(['reset', 'throughSeq'])
+    expect((await get(b, '/conversations'))[0].unread).toBe(1)
+    await send(b, 'put', '/conversations/' + id + '/read', { throughSeq: sent.seq }).expect(200)
+    expect((await get(b, '/realtime/sync?after=' + signal.throughSeq)).throughSeq).toBeGreaterThan(
+      signal.throughSeq,
+    )
+    await send(a, 'put', '/me/blocks/' + b.id).expect(200)
+    await send(b, 'get', path).expect(404)
+    await send(a, 'post', path, { text: 'Hello' }, key).expect(404)
+    const disconnected = once(sockets[1], 'disconnect')
+    await db.session.updateMany({ where: { userId: b.id }, data: { revokedAt: new Date() } })
+    await disconnected
+  } finally {
+    for (const s of sockets) s.disconnect()
+    hub.close()
+  }
+}, 20000)
