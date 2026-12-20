@@ -1,5 +1,7 @@
+import { actorFields, memberScope, missing, authorizePost, atomic } from '../../policies/content.js'
+import { toggleReaction } from '../../policies/reaction.js'
 import AppError from '../../utils/AppError.js';
-import prisma from '../../lib/prisma.js'
+
 
 const getInitials = (name) => {
   if (!name) return '??'
@@ -37,9 +39,8 @@ const buildCommentResponse = (comment) => {
       id: comment.id,
       isDeleted: true,
       content: 'Bình luận này đã bị xóa.',
-      createdAt: comment.createdAt,
-      time: formatRelativeTime(comment.createdAt),
-      replyCount: comment.replyCount,
+
+      replyCount: comment._count.replies,
       replies: []
     }
   }
@@ -49,212 +50,114 @@ const buildCommentResponse = (comment) => {
     content: comment.content,
     createdAt: comment.createdAt,
     time: formatRelativeTime(comment.createdAt),
-    likeCount: comment.likeCount ?? 0,
+    likeCount: comment._count.likes,
     liked: Array.isArray(comment.likes) && comment.likes.length > 0,
-    replyCount: comment.replyCount,
+    replyCount: comment._count.replies,
     isDeleted: false,
     author: {
       id: comment.user?.id,
       username: comment.user?.username || null,
-      name: comment.user?.displayName || comment.user?.email || 'Người dùng',
+      name: comment.user?.displayName || 'Người dùng',
       avatarUrl: comment.user?.avatarUrl || null,
-      initials: getInitials(comment.user?.displayName || comment.user?.email || 'ND'),
+      initials: getInitials(comment.user?.displayName || 'ND'),
       color: getColorFromId(comment.user?.id || comment.id),
-      badge: comment.user?.postsCount > 50 ? 'Người sáng tạo' : null,
+      badge: null,
       badgeColor: '#6063ee',
     },
     replies: [] // Sẽ được fetch riêng hoặc kèm theo
   }
 }
 
-export const getPostComments = async (postId, limit = 10, offset = 0, requesterId = null) => {
-  const comments = await prisma.comment.findMany({
-    where: { postId, parentCommentId: null },
-    orderBy: { createdAt: 'desc' },
-    take: limit,
-    skip: offset,
-    include: {
-      user: {
-        select: {
-          id: true,
-          displayName: true,
-          email: true,
-          avatarUrl: true,
-          postsCount: true,
-        }
-      },
-      likes: requesterId ? {
-        where: { userId: requesterId },
-        select: { userId: true },
-      } : false,
-    }
+
+const visible = viewer => ({isDeleted:false,user:memberScope(viewer)})
+const projection = viewer => ({
+  user: {select:actorFields},
+  likes:{where:{userId:viewer},select:{userId:true}},
+  _count:{select:{
+    replies:{where:visible(viewer)},
+    likes:{where:{user:memberScope(viewer)}}
+  }}
+})
+
+async function target(db,id,viewer,allowDeleted=false) {
+  const comment = await db.comment.findFirst({
+    where:{id,...(allowDeleted?{OR:[visible(viewer),{replies:{some:visible(viewer)}}]}:visible(viewer))},
+    select:{postId:true,parentCommentId:true,id:true}
   })
-  return comments.map(buildCommentResponse)
+  if (!comment) throw missing()
+  await authorizePost(db,viewer,comment.postId)
+  return comment
 }
 
-export const getCommentReplies = async (commentId, limit = 10, offset = 0, requesterId = null) => {
-  const replies = await prisma.comment.findMany({
-    where: { parentCommentId: commentId },
-    orderBy: { createdAt: 'asc' }, // Replies thường xếp từ cũ đến mới
-    take: limit,
-    skip: offset,
-    include: {
-      user: {
-        select: {
-          id: true,
-          displayName: true,
-          email: true,
-          avatarUrl: true,
-          postsCount: true,
-        }
-      },
-      likes: requesterId ? {
-        where: { userId: requesterId },
-        select: { userId: true },
-      } : false,
-    }
-  })
-  return replies.map(buildCommentResponse)
+function thread(db,viewer,postId,parentCommentId,take,skip) {
+  if (skip<0 || take<1) throw new AppError('Phân trang không hợp lệ',400)
+  return db.comment.findMany({
+    where:{postId,parentCommentId,OR:[
+      visible(viewer),{replies:{some:visible(viewer)}}
+    ]},
+    include:{...projection(viewer),user:{select:{...actorFields,status:true,
+      blocks:{where:{targetId:viewer},select:{actorId:true}},
+      blockedBy:{where:{actorId:viewer},select:{targetId:true}}
+    }}},
+    take,skip,orderBy:{createdAt:parentCommentId?'asc':'desc'}
+  }).then(rows=>rows.map(row=>{
+    if(row.user.blocks.length || row.user.blockedBy.length || row.user.status!=='ACTIVE')
+      return buildCommentResponse({...row,isDeleted:true})
+    return buildCommentResponse(row)
+  }))
 }
 
-export const createComment = async (userId, postId, content) => {
-  const post = await prisma.post.findUnique({ where: { id: postId } })
-  if (!post) throw new AppError('Không tìm thấy bài viết', 404)
+export const getPostComments = (postId,take,skip,viewer) => atomic(async db=>{
+  await authorizePost(db,viewer,postId)
+  return thread(db,viewer,postId,null,take,skip)
+})
+export const getCommentReplies = (id,take,skip,viewer) => atomic(async db=>{
+  const parent = await target(db,id,viewer,true)
+  return thread(db,viewer,parent.postId,id,take,skip)
+})
 
-  const comment = await prisma.$transaction(async (tx) => {
-    const created = await tx.comment.create({
-      data: {
-        userId,
-        postId,
-        content
-      },
-      include: {
-        user: {
-          select: {
-            id: true,
-            displayName: true,
-            email: true,
-            avatarUrl: true,
-            postsCount: true,
-            username: true,
-          }
-        }
-      }
-    })
-
-    await tx.post.update({
-      where: { id: postId },
-      data: { commentCount: { increment: 1 } }
-    })
-
-    return created
-  })
-
-  return buildCommentResponse(comment)
-}
-
-export const createReply = async (userId, commentId, content) => {
-  const parent = await prisma.comment.findUnique({ where: { id: commentId } })
-  if (!parent) throw new AppError('Không tìm thấy bình luận', 404)
-
-  const reply = await prisma.$transaction(async (tx) => {
-    const created = await tx.comment.create({
-      data: {
-        userId,
-        postId: parent.postId,
-        parentCommentId: commentId,
-        content
-      },
-      include: {
-        user: {
-          select: {
-            id: true,
-            displayName: true,
-            email: true,
-            avatarUrl: true,
-            postsCount: true,
-            username: true,
-          }
-        }
-      }
-    })
-
-    await tx.comment.update({
-      where: { id: commentId },
-      data: { replyCount: { increment: 1 } }
-    })
-
-    await tx.post.update({
-      where: { id: parent.postId },
-      data: { commentCount: { increment: 1 } }
-    })
-
-    return created
-  })
-
-  return buildCommentResponse(reply)
-}
-
-export const deleteComment = async (userId, commentId) => {
-  const comment = await prisma.comment.findUnique({ where: { id: commentId } })
-  if (!comment) throw new AppError('Không tìm thấy bình luận', 404)
-  if (comment.userId !== userId) throw new AppError('Không có quyền xóa', 403)
-
-  // Hard delete
-  await prisma.comment.delete({
-    where: { id: commentId },
-  })
-
-  // Nếu là bình luận gốc, giảm commentCount của post
-  if (!comment.parentCommentId) {
-    await prisma.post.update({
-      where: { id: comment.postId },
-      data: { commentCount: { decrement: 1 } }
-    }).catch(() => {})
-  } else {
-    // Nếu là reply, giảm replyCount của comment gốc
-    await prisma.comment.update({
-      where: { id: comment.parentCommentId },
-      data: { replyCount: { decrement: 1 } }
-    }).catch(() => {})
-  }
-
-  return { success: true }
-}
-
-export const toggleLikeComment = async (userId, commentId) => {
-  const existingLike = await prisma.commentLike.findUnique({
-    where: {
-      userId_commentId: {
-        userId,
-        commentId,
-      },
-    },
-  })
-
-  if (existingLike) {
-    // Đã like -> Unlike
-    await prisma.$transaction([
-      prisma.commentLike.delete({
-        where: { userId_commentId: { userId, commentId } },
-      }),
-      prisma.comment.update({
-        where: { id: commentId },
-        data: { likeCount: { decrement: 1 } },
-      }),
-    ])
-    return { liked: false }
-  } else {
-    // Chưa like -> Like
-    await prisma.$transaction([
-      prisma.commentLike.create({
-        data: { userId, commentId },
-      }),
-      prisma.comment.update({
-        where: { id: commentId },
-        data: { likeCount: { increment: 1 } },
-      }),
-    ])
-    return { liked: true }
+async function recount(db,postId,parentCommentId) {
+  const commentCount = await db.comment.count({where:{postId,isDeleted:false}})
+  await db.post.update({where:{id:postId},data:{commentCount}})
+  if(parentCommentId) {
+    const replyCount = await db.comment.count({where:{parentCommentId,isDeleted:false}})
+    await db.comment.update({where:{id:parentCommentId},data:{replyCount}})
   }
 }
+
+async function insert(db,userId,postId,content,parentCommentId=null) {
+  if(content.length>2000) throw new AppError('Bình luận quá dài',400)
+  // Serialize concurrent writers before the parent validation trigger takes a share lock.
+  await db.$queryRaw`SELECT id FROM posts WHERE id=${postId}::uuid FOR UPDATE`
+  const row = await db.comment.create({
+    data:{userId,postId,parentCommentId,content:content.trim()},include:projection(userId)
+  })
+  await recount(db,postId,parentCommentId)
+  return buildCommentResponse(row)
+}
+
+export const createComment = (viewer,id,text) => atomic(async db=>{
+  await authorizePost(db,viewer,id,'comment')
+  return insert(db,viewer,id,text)
+})
+export const createReply = (viewer,id,text,postId) => atomic(async db=>{
+  const parent = await target(db,id,viewer)
+  if(parent.parentCommentId || (postId!==undefined && postId!==parent.postId))
+    throw new AppError('Phản hồi không hợp lệ',400)
+  return insert(db,viewer,parent.postId,text,id)
+})
+
+// Personal erasure is independent of post access. Never return parent details.
+export const deleteComment = (userId,id) => atomic(async db=>{
+  const where = {id,userId,isDeleted:false}
+  const row = await db.comment.findFirst({where,select:{postId:true,parentCommentId:true}})
+  if(!row) throw missing()
+  const changed = await db.comment.updateMany({where,data:{isDeleted:true,deletedAt:new Date()}})
+  if(changed.count) await recount(db,row.postId,row.parentCommentId)
+  return {success:true}
+})
+
+export const toggleLikeComment = (userId,id,kind) => atomic(async db=>{
+  await target(db,id,userId)
+  return toggleReaction(db,'comment',id,userId,kind)
+})

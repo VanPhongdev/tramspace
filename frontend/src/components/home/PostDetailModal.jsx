@@ -67,7 +67,10 @@ export default function PostDetailModal({ post, currentUser, onClose, initialCom
     if (!isConfirmed) return;
     try {
       await api.deleteComment(commentId);
-      setComments(prev => prev.filter(c => c.id !== commentId));
+      setComments(prev => prev.flatMap(c => {
+        if (c.id !== commentId) return [c];
+        return c.replyCount ? [{id:c.id, isDeleted:true, content:'Bình luận này đã bị xóa.', replyCount:c.replyCount}] : [];
+      }));
       if (onCommentCountChange) onCommentCountChange(-1);
       toast.success('Đã xóa bình luận');
     } catch (err) {
@@ -102,6 +105,10 @@ export default function PostDetailModal({ post, currentUser, onClose, initialCom
             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-16)' }}>
               {comments.map(c => (
                 <CommentItem
+                  onReplyDelta={delta => {
+                    setComments(prev => prev.map(row => row.id === c.id ? {...row, replyCount: Math.max(0, row.replyCount + delta)} : row));
+                    onCommentCountChange?.(delta);
+                  }}
                   key={c.id}
                   comment={c}
                   currentUser={currentUser}
@@ -168,7 +175,7 @@ export default function PostDetailModal({ post, currentUser, onClose, initialCom
   );
 }
 
-function CommentItem({ comment, currentUser, onDelete }) {
+function CommentItem({ comment, currentUser, onDelete, onReplyDelta }) {
   const [showReplies, setShowReplies] = useState(false);
   const [replies, setReplies] = useState([]);
   const [loadingReplies, setLoadingReplies] = useState(false);
@@ -224,6 +231,7 @@ function CommentItem({ comment, currentUser, onDelete }) {
     try {
       const newReply = await api.createReply(comment.id, replyContent);
       setReplies(prev => [...prev, newReply]);
+      onReplyDelta(1);
       setReplyContent('');
       setShowReplyInput(false);
       setShowReplies(true);
@@ -246,6 +254,7 @@ function CommentItem({ comment, currentUser, onDelete }) {
     try {
       await api.deleteComment(replyId);
       setReplies(prev => prev.filter(r => r.id !== replyId));
+      onReplyDelta(-1);
       toast.success('Đã xóa phản hồi');
     } catch (err) {
       console.error('request_failed');
@@ -253,6 +262,7 @@ function CommentItem({ comment, currentUser, onDelete }) {
     }
   };
 
+  const navigate = useNavigate();
   if (comment.isDeleted) {
     return (
       <div style={{ display: 'flex', gap: 8, opacity: 0.6 }}>
@@ -261,13 +271,14 @@ function CommentItem({ comment, currentUser, onDelete }) {
           <div style={{ background: '#f0f2f5', padding: '8px 12px', borderRadius: 18, fontSize: 14, fontStyle: 'italic' }}>
             {comment.content}
           </div>
+          {!showReplies && comment.replyCount > 0 && <button type="button" disabled={loadingReplies} onClick={loadReplies}>Xem phản hồi</button>}
+          {showReplies && replies.map(reply => <ReplyItem key={reply.id} reply={reply} currentUser={currentUser} onDelete={() => handleReplyDelete(reply.id)} />)}
         </div>
       </div>
     );
   }
 
   const isAuthor = currentUser?.id === comment.author?.id;
-  const navigate = useNavigate();
   const goToProfile = () => {
     const handle = comment.author?.username || comment.author?.id;
     if (handle) navigate(`/profile/${handle}`);

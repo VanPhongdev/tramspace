@@ -19,7 +19,7 @@ export default function CreatePost({ currentUser, onSubmit, isOpen, onClose, ini
   const [text, setText] = useState('');
   const [imageFiles, setImageFiles] = useState([]);
   const [imagePreviews, setImagePreviews] = useState([]);
-  const [visibility, setVisibility] = useState('PUBLIC');
+  const [visibility, setVisibility] = useState('FRIENDS');
   const [posting, setPosting] = useState(false);
 
   // Confirm-discard dialog
@@ -35,14 +35,14 @@ export default function CreatePost({ currentUser, onSubmit, isOpen, onClose, ini
     if (isEditMode) {
       // Chế độ chỉnh sửa: điền nội dung bài viết cũ
       setText(editPost.content ?? '');
-      setVisibility(editPost.visibility ?? 'PUBLIC');
+      setVisibility(editPost.visibility ?? 'FRIENDS');
       // Hiển thị ảnh hiện có dưới dạng URL (không phải File)
       setImageFiles([]);
       setImagePreviews(editPost.images ?? []);
     } else {
       // Chế độ tạo mới
       setText('');
-      setVisibility('PUBLIC');
+      setVisibility('FRIENDS');
       if (initialFiles.length > 0) {
         setImageFiles(initialFiles);
         setImagePreviews(initialFiles.map((f) => URL.createObjectURL(f)));
@@ -65,7 +65,7 @@ export default function CreatePost({ currentUser, onSubmit, isOpen, onClose, ini
 
   /* ── Kiểm tra có thay đổi không (chế độ edit) ── */
   const hasChanges = isEditMode
-    ? (text !== (editPost.content ?? '') || visibility !== (editPost.visibility ?? 'PUBLIC') || imageFiles.length > 0)
+    ? (text !== (editPost.content ?? '') || visibility !== (editPost.visibility ?? 'FRIENDS') || imageFiles.length > 0)
     : (text.trim().length > 0 || imageFiles.length > 0);
 
   /* ── Handlers ── */
@@ -122,7 +122,7 @@ export default function CreatePost({ currentUser, onSubmit, isOpen, onClose, ini
     setText('');
     setImageFiles([]);
     setImagePreviews([]);
-    setVisibility('PUBLIC');
+    setVisibility('FRIENDS');
   };
 
   /* ── Grid helpers ── */

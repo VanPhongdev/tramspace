@@ -28,7 +28,6 @@ export const getUserPostsHandler = async (req, res, next) => {
     const posts  = await postsService.getUserPosts(userId, limit, offset, requesterId)
     res.json({ success: true, data: posts })
   } catch (err) {
-    if (err.status) return res.status(err.status).json({ success: false, message: err.message })
     next(err)
   }
 }
@@ -36,7 +35,7 @@ export const getUserPostsHandler = async (req, res, next) => {
 export const getPostHandler = async (req, res, next) => {
   try {
     const { id } = req.params
-    const post = await postsService.getPost(id)
+    const post = await postsService.getPost(id, req.user.userId)
     res.json({ success: true, data: post })
   } catch (err) {
     next(err)
@@ -46,7 +45,7 @@ export const getPostHandler = async (req, res, next) => {
 export const createPostHandler = async (req, res, next) => {
   try {
     const hasContent = !!req.body.content?.trim();
-    const hasImages = req.files && req.files.length > 0;
+    const hasImages = req.body.media?.length > 0;
     
     if (!hasContent && !hasImages) {
       throw new AppError('Bài viết phải có nội dung hoặc ít nhất 1 hình ảnh', 400);
@@ -64,7 +63,7 @@ export const createPostHandler = async (req, res, next) => {
 export const toggleLikeHandler = async (req, res, next) => {
   try {
     const { id } = req.params
-    const result = await postsService.toggleLike(req.user.userId, id)
+    const result = await postsService.toggleLike(req.user.userId, id, req.body?.kind)
     res.json({ success: true, data: result })
   } catch (err) {
     next(err)
@@ -99,7 +98,6 @@ export const updatePostHandler = async (req, res, next) => {
     const post = await postsService.updatePost(req.user.userId, id, { content, visibility })
     res.json({ success: true, data: post })
   } catch (err) {
-    if (err.status) return res.status(err.status).json({ success: false, message: err.message })
     next(err)
   }
 }
@@ -110,7 +108,6 @@ export const deletePostHandler = async (req, res, next) => {
     const result = await postsService.deletePost(req.user.userId, id)
     res.json({ success: true, data: result })
   } catch (err) {
-    if (err.status) return res.status(err.status).json({ success: false, message: err.message })
     next(err)
   }
 }

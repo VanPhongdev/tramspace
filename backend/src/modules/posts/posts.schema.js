@@ -10,7 +10,7 @@ export const createPostSchema = z.object({
     visibility: z
         .enum(["PUBLIC", "PRIVATE", "FRIENDS"])
         .optional()
-        .default("PUBLIC"),
+        .default("FRIENDS"),
 
     media: z
         .array(
