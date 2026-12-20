@@ -127,7 +127,7 @@ for (const [n, method, path, tag] of routes) {
       const url = path.replace(/:\w+/g, randomUUID())
       const r = await api[method.toLowerCase()](url)
       expect(r.status).toBe(
-        n === 9 ? 200 : [1, 2, 10, 11, 12, 13,112,113].includes(n) ? 400 : [3, 4].includes(n) ? 403 : 401,
+        n === 9 ? 200 : [1, 2, 10, 11, 12, 13, 112, 113].includes(n) ? 400 : [3, 4].includes(n) ? 403 : 401,
       )
       if (n !== 9) expect(r.body.error.requestId).toBe(r.headers['x-request-id'])
     },

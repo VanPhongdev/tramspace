@@ -1,4 +1,5 @@
-import {oauth} from './modules/auth/oauth.js'
+import { visual } from './modules/visual.js'
+import { oauth } from './modules/auth/oauth.js'
 import { mailbox } from './modules/mailbox.js'
 import { network } from './modules/network.js'
 import { administration } from './modules/administration.js'
@@ -17,10 +18,11 @@ import { missing, memberScope, authorizePost, atomic } from './policies/content.
 
 export async function action(n, ctx) {
   const { req, res, data: d, id, legacy, take, skip, viewer: u } = ctx
-  if ((n >= 91 && n <= 96) || (n >= 98 && n <= 111)) return atomic((tx) => network(tx, ctx))
+  if (n === 133 || (n >= 91 && n <= 96) || (n >= 98 && n <= 111)) return atomic((tx) => network(tx, ctx))
   if (n >= 115 && n <= 122) return atomic((tx) => administration(tx, ctx))
   if ((n >= 85 && n <= 90) || n === 97) return atomic((tx) => mailbox(tx, ctx))
-  if(n>=112&&n<=114)return oauth(ctx)
+  if (n >= 112 && n <= 114) return oauth(ctx)
+  if ((n >= 76 && n <= 84) || [130, 131, 132].includes(n)) return visual(ctx)
   const p = {
     groupId: d.groupId,
     content: d.text ?? d.content,

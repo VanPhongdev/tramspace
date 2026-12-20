@@ -46,14 +46,15 @@ const image = z.strictObject({
 const schema = z.strictObject
 const patch = (shape) => schema(shape).refine((d) => Object.keys(d).some((k) => k !== 'version'))
 export const lists = [
-  86, 87, 90, 91, 92, 93, 94, 95, 99, 104, 106, 108, 115, 118, 119, 121, 6, 21, 27, 35, 36, 38, 45, 48, 54,
-  57, 60, 66, 68, 69, 73, 126, 128,
+  77, 84, 86, 87, 90, 91, 92, 93, 94, 95, 99, 104, 106, 108, 115, 118, 119, 121, 6, 21, 27, 35, 36, 38, 45,
+  48, 54, 57, 60, 66, 68, 69, 73, 126, 128,
 ]
 export const keyed = [88, 22, 23, 37, 39, 49, 42, 67, 72]
 export function body(n, legacy) {
   const title = z.string().trim().min(2).max(100)
   const group = { name: title, description: z.string().trim().max(1000), mode: z.enum(['OPEN', 'APPROVAL']) }
   const event = {
+    communityId: uuid.optional(),
     name: title,
     location: title,
     startsAt: z.iso.datetime(),
@@ -150,7 +151,7 @@ export function body(n, legacy) {
         ? schema({})
         : schema({
             draftId: uuid,
-            purpose: z.enum(['POST', 'AVATAR', 'COVER']),
+            purpose: z.enum(['POST', 'STORY', 'AVATAR', 'COVER']),
             files: z.array(image).min(1).max(10),
           }),
       29: patch({ ...post, version: ver }),
@@ -175,15 +176,46 @@ export function body(n, legacy) {
         reason: z.enum(['SPAM', 'ABUSE', 'FRAUD', 'OTHER']),
         note: z.string().trim().max(500).optional(),
       }),
-112:schema({intent:z.enum(['login','link']),currentPassword:z.string().min(1).max(128).optional()}),114:schema({currentPassword:z.string().min(1).max(128)}),
+      112: schema({
+        intent: z.enum(['login', 'link']),
+        currentPassword: z.string().min(1).max(128).optional(),
+      }),
+      114: schema({ currentPassword: z.string().min(1).max(128) }),
+      76: schema({
+        audience,
+        caption: z.string().trim().max(250).default(''),
+        assetId: uuid.optional(),
+        clipId: uuid.optional(),
+      }).refine((x) => !!x.assetId !== !!x.clipId),
+      81: schema({ version: version.optional() }),
+      83: schema({
+        audience,
+        caption: z.string().trim().max(250).optional(),
+        text: z.string().trim().max(250).optional(),
+        assetId: uuid.optional(),
+        clipId: uuid.optional(),
+      }).refine((x) => !!x.clipId !== !!x.assetId),
+      130: schema({ mime: z.enum(['video/mp4', 'video/webm']), size: z.int().min(12).max(209715200) }),
       85: schema({ userId: uuid }),
-      88: schema({ text: z.string().trim().min(1).max(4000) }),
+      88: schema({
+        clientId: uuid.optional(),
+        resourceRef: uuid.optional(),
+        text: z.string().trim().min(1).max(4000).optional(),
+      }).refine((x) => !!x.text || !!x.resourceRef),
       89: schema({ throughSeq: z.int().positive() }),
       98: schema(group),
-      101: schema({ ...group, version, closed: z.boolean().optional() }),
-      105: schema({ action: z.enum(['APPROVE', 'REMOVE', 'PROMOTE', 'DEMOTE']) }),
+      101: schema({
+        ...schema(group).partial().shape,
+        ownerId: uuid.optional(),
+        version,
+        closed: z.boolean().optional(),
+      }),
+      105: schema({
+        version: version.optional(),
+        action: z.enum(['APPROVE', 'REMOVE', 'PROMOTE', 'DEMOTE']),
+      }),
       107: schema(event),
-      110: schema({ ...event, version, cancelled: z.boolean().optional() }),
+      110: schema({ ...schema(event).partial().shape, version, cancelled: z.boolean().optional() }),
       111: schema({ state: z.enum(['GOING', 'INTERESTED', 'DECLINED']) }),
       117: schema({
         version,
@@ -191,7 +223,9 @@ export function body(n, legacy) {
         reason: z.string().trim().min(3).max(500),
         status: z.enum(['ACTIVE', 'LOCKED', 'DISABLED']),
       }),
+      133: schema({ reason: z.string().trim().min(3).max(500), version }),
       120: schema({
+        action: z.literal('RESTORE').optional(),
         version,
         currentPassword: z.string().min(1).max(128),
         reason: z.string().trim().min(3).max(500),
@@ -217,9 +251,40 @@ export function body(n, legacy) {
   )
 }
 export function query(n, legacy) {
-  if(n===113)return schema({state:z.string().min(40).max(100),code:z.string().min(1).max(4096),scope:z.string().optional(),authuser:z.string().optional(),prompt:z.string().optional(),hd:z.string().optional(),iss:z.string().optional()})
+  if (n === 113)
+    return schema({
+      state: z.string().min(40).max(100),
+      code: z.string().min(1).max(4096),
+      scope: z.string().optional(),
+      authuser: z.string().optional(),
+      prompt: z.string().optional(),
+      hd: z.string().optional(),
+      iss: z.string().optional(),
+    })
+  if (n === 122)
+    return schema({
+      from: z.iso.datetime().optional(),
+      to: z.iso.datetime().optional(),
+      zone: z
+        .string()
+        .max(80)
+        .refine((x) => {
+          try {
+            new Intl.DateTimeFormat('en', { timeZone: x })
+            return true
+          } catch {
+            return false
+          }
+        })
+        .optional(),
+    })
   if (n === 97)
     return schema({
+      stream: z.literal('viewer').optional(),
+      afterSeq: z
+        .string()
+        .regex(/^\d{1,10}$/)
+        .optional(),
       after: z
         .string()
         .regex(/^\d{1,10}$/)
@@ -232,8 +297,17 @@ export function query(n, legacy) {
     lists.includes(n)
       ? {
           ...{
+            87: {
+              afterSeq: z
+                .string()
+                .regex(/^\d{1,10}$/)
+                .optional(),
+            },
+            93: { topicId: uuid.optional() },
+            104: { status: z.enum(['PENDING', 'ACTIVE']).optional() },
+            108: { from: z.iso.datetime().optional(), to: z.iso.datetime().optional() },
             91: { q: z.string().trim().max(64).optional() },
-            94: { period: z.enum(['24h', '7d']).optional() },
+            94: { window: z.enum(['24h', '7d']).optional(), period: z.enum(['24h', '7d']).optional() },
             115: {
               q: z.string().trim().max(50).optional(),
               status: z.enum(['ACTIVE', 'LOCKED', 'DISABLED', 'PENDING_EMAIL']).optional(),
@@ -252,9 +326,9 @@ export function query(n, legacy) {
       : {},
   )
 }
-export const publicIds = [112,113,1, 2, 3, 9, 10, 11, 12, 13]
+export const publicIds = [82, 112, 113, 1, 2, 3, 9, 10, 11, 12, 13]
 export const success = (n, legacy) =>
-  n === 1 || (!legacy && [22, 23, 37, 39, 49, 42, 67, 72, 88, 98, 107].includes(n))
+  n === 1 || (!legacy && [22, 23, 37, 39, 49, 42, 67, 72, 76, 83, 130, 88, 98, 107].includes(n))
     ? 201
     : [10, 12].includes(n)
       ? 202
@@ -262,7 +336,7 @@ export const success = (n, legacy) =>
 const json = (s) => z.toJSONSchema(s, { io: 'input', unrepresentable: 'any' })
 export const spec = {
   openapi: '3.1.0',
-  info: { title: 'TramSpace', version: '1.1.0' },
+  info: { title: 'TramSpace', version: '1.2.0' },
   components: {
     securitySchemes: {
       access: { type: 'http', scheme: 'bearer' },
@@ -273,10 +347,12 @@ export const spec = {
 }
 const fields = {
   Conversation: 'id peer unread readThrough',
-  Message: 'id senderId conversationId seq text createdAt',
+  Message: 'id senderId conversationId seq text createdAt resourceRef?',
   Presence: 'id online',
   Sync: 'throughSeq reset',
-OAuthStart:'url',
+  OAuthStart: 'url',
+  Story: 'id owner caption audience expiresAt assetId? clipId?',
+  AssetStatus: 'id state mime',
   Topic: 'id name',
   Trend: 'id name authors posts',
   Candidate: 'id displayName? username?',
@@ -296,7 +372,7 @@ OAuthStart:'url',
   Block: 'id name',
   SearchResult: 'id name? handle? avatarRef? actor? snippet?',
   Settings: 'locale notifications version canReview roles? identities?',
-  Privacy: 'friendList defaultAudience version',
+  Privacy: 'presence? friendList defaultAudience version',
   AccountState: 'state nextAction challengeId?',
   SessionGrant: 'accessToken expiresAt sessionId self',
   Session: 'id deviceLabel lastActiveAt expiresAt current',
@@ -316,6 +392,7 @@ OAuthStart:'url',
 }
 const typeOf = (k) =>
   [
+    'presence',
     'reset',
     'online',
     'closed',
@@ -339,13 +416,14 @@ const typeOf = (k) =>
           'counts',
           'viewerState',
           'dimensions',
+          'owner',
           'peer',
           'byType',
           'report',
           'self',
         ].includes(k)
       ? 'object'
-      : ['roles','identities','links', 'assets', 'reservations', 'actions'].includes(k)
+      : ['roles', 'identities', 'links', 'assets', 'reservations', 'actions'].includes(k)
         ? 'array'
         : [
               'seq',
@@ -400,7 +478,10 @@ for (const [n, method, path, dto] of routes) {
     name,
     in: 'path',
     required: true,
-    schema: { type: 'string', ...(name==='provider'?{enum:['google','github']}:name === 'handle' ? {} : { format: 'uuid' }) },
+    schema: {
+      type: 'string',
+      ...(name === 'provider' ? { enum: ['google', 'github'] } : name === 'handle' ? {} : { format: 'uuid' }),
+    },
   }))
   for (const [name, schema] of Object.entries(json(query(n, false)).properties))
     params.push({
@@ -476,7 +557,28 @@ for (const [n, method, path, dto] of routes) {
       default: { description: 'error.code, messageKey, fields, requestId' },
     },
   }
-  if(n===113)op.responses={303:{description:'Redirect to configured client'},400:{description:'Invalid callback'}}
+  if (n === 113)
+    op.responses = {
+      303: { description: 'Redirect to configured client' },
+      400: { description: 'Invalid callback' },
+    }
+  if (n === 82) {
+    params.push(
+      ...['X-Cld-Timestamp', 'X-Cld-Signature'].map((name) => ({
+        name,
+        in: 'header',
+        required: true,
+        schema: { type: 'string' },
+      })),
+    )
+    op.requestBody = { required: true, content: { 'application/json': { schema: { type: 'object' } } } }
+  }
+  if (n === 131) op.requestBody = { required: true, content: { 'video/mp4': {}, 'video/webm': {} } }
+  if (n === 132) {
+    op.security = [{ access: [] }, { refresh: [] }]
+    op.responses[200] = { description: 'Video', content: { 'video/mp4': {}, 'video/webm': {} } }
+    op.responses[206] = op.responses[200]
+  }
   if (n === 26) {
     op.responses[206] = { description: 'Single byte range', content: { 'image/webp': {} } }
     params.push({ name: 'Range', in: 'header', schema: { type: 'string' } })

@@ -26,9 +26,12 @@ app.use(helmet(), cors({ origin: origin || false, credentials: true }), cookiePa
 app.use((req, res, next) => {
   req.requestId = randomUUID()
   res.set({ 'X-Request-Id': req.requestId, 'Cache-Control': 'no-store' })
-  const timer = setTimeout(() => {
-    if (!res.headersSent) errorHandler(new AppError('Deadline', 503), req, res, next)
-  }, 15000)
+  const timer = setTimeout(
+    () => {
+      if (!res.headersSent) errorHandler(new AppError('Deadline', 503), req, res, next)
+    },
+    req.path.startsWith('/api/v1/clips/') ? 300000 : 15000,
+  )
   res.on('close', () => clearTimeout(timer))
   next()
 })
@@ -53,7 +56,12 @@ app.use(
     await quota(req, res, 'global', req.ip, 300)
     next()
   },
-  express.json({ limit: '96kb' }),
+  express.json({
+    limit: '96kb',
+    verify(req, res, bytes) {
+      if (req.originalUrl.startsWith('/api/v1/integrations/media/events')) req.raw = bytes.toString('utf8')
+    },
+  }),
 )
 
 for (const [n, method, path, tag] of routes) {
@@ -61,9 +69,10 @@ for (const [n, method, path, tag] of routes) {
   const input = body(n, legacy),
     params = query(n, legacy)
   const guard = (req, res, next) =>
-    (publicIds.includes(n)&&!(n===112&&req.headers.authorization)) || (n === 4 && !req.headers.authorization)
+    (publicIds.includes(n) && !(n === 112 && req.headers.authorization)) ||
+    (n === 4 && !req.headers.authorization)
       ? next()
-      : n === 26 && !req.headers.authorization
+      : [26, 132].includes(n) && !req.headers.authorization
         ? imageCookie(req, res, next)
         : authenticate(req, res, next)
   app[method.toLowerCase()](
@@ -74,17 +83,18 @@ for (const [n, method, path, tag] of routes) {
       const viewer = req.user?.userId
       const auth = [1, 2, 10, 11, 12, 13].includes(n)
       if (auth) await quota(req, res, 'auth', req.ip, 10)
-      if (n===112)await quota(req,res,'oauth',req.ip,10)
-      if ([114,117, 120].includes(n)) await quota(req, res, 'reauth', viewer, 5)
+      if (n === 112) await quota(req, res, 'oauth', req.ip, 10)
+      if ([114, 117, 120].includes(n)) await quota(req, res, 'reauth', viewer, 5)
       if (n === 67) await quota(req, res, 'report', viewer, 12)
       if (viewer) await quota(req, res, 'user', viewer, 300)
       const id = req.params.id ?? req.params.postId ?? req.params.commentId ?? req.params.userId
       if (id && !(legacy && n === 27 && /^[\w.]{3,30}$/.test(id))) z.uuid().parse(id)
+      if (req.params.postId) z.uuid().parse(req.params.postId)
       if (req.params.userId) z.uuid().parse(req.params.userId)
       if (req.params.handle) z.union([z.uuid(), z.string().regex(/^[\w.]{3,30}$/)]).parse(req.params.handle)
       const q = params.parse(req.query)
       if (n === 24 && !Buffer.isBuffer(req.body)) throw new AppError('Yêu cầu dữ liệu ảnh', 400)
-      const data = n === 24 ? req.body : input.parse(req.body === undefined ? {} : req.body)
+      const data = n === 82 ? {} : n === 24 ? req.body : input.parse(req.body === undefined ? {} : req.body)
       if (auth && data.email) await quota(req, res, 'email', data.email, 10)
       if (data?.dateOfBirth) data.dateOfBirth = new Date(data.dateOfBirth)
       const limit = Number(q.limit || 20),
@@ -108,13 +118,17 @@ for (const [n, method, path, tag] of routes) {
         (!legacy && keyed.includes(n)) ||
         (legacy && [22, 32, 34, 37, 39, 47, 49].includes(n) && req.get('Idempotency-Key'))
       ) {
-        const header = z.string().min(8).max(128).parse(req.get('Idempotency-Key'))
+        const header = z
+          .string()
+          .min(8)
+          .max(128)
+          .parse((n === 88 && data.clientId) || req.get('Idempotency-Key'))
         output = await receipts.run({ ...ctx, header }, run)
       } else output = await (paged ? pages.run(pg, run) : run())
       if (res.headersSent) return
-      if(viewer && [22,29,30,31,32,37,39,40,41,53,64,65,72,103,105,117,120].includes(n)){
-        const {invalidate}=await import('./modules/mailbox.js')
-        await invalidate(db,ctx,output).catch(()=>console.error('sync_unavailable'))
+      if (viewer && [22, 29, 30, 31, 32, 37, 39, 40, 41, 53, 64, 65, 72, 103, 105, 117, 120].includes(n)) {
+        const { invalidate } = await import('./modules/mailbox.js')
+        await invalidate(db, ctx, output).catch(() => console.error('sync_unavailable'))
       }
       if (n === 26) {
         res.set({ 'Accept-Ranges': 'bytes', 'Cross-Origin-Resource-Policy': 'same-site' }).type('image/webp')

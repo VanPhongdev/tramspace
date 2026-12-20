@@ -157,7 +157,10 @@ export function core(n, ctx) {
               locale: x.locale,
               notifications: x.notifications,
               canReview: await grant(tx, u),
-              roles: await roles(tx, u), identities: (await tx.identity.findMany({where:{userId:u},select:{provider:true}})).map(x=>x.provider),
+              roles: await roles(tx, u),
+              identities: (
+                await tx.identity.findMany({ where: { userId: u }, select: { provider: true } })
+              ).map((x) => x.provider),
             }
       }
       case 60: {

@@ -30,6 +30,7 @@ export function tags(content) {
 }
 export const buildPostResponse = (post) => ({
   id: post.id,
+  clipId: post.reel?.id,
   groupId: post.groupId,
   version: post.version,
   reaction: post.likes?.[0]?.kind ?? null,
@@ -68,6 +69,7 @@ export const buildPostResponse = (post) => ({
 export function includeFor(userId) {
   const edge = { where: { userId }, select: { userId: true } }
   return {
+    reel: { select: { id: true } },
     user: { select: actorFields },
     media: { select: { assetId: true, imageUrl: true, displayOrder: true } },
     likes: { ...edge, select: { kind: true } },
@@ -169,6 +171,8 @@ export const updatePost = (viewer, id, { content, visibility, assetIds, version 
     await authorizePost(db, viewer, id, 'edit')
     const prior = await db.post.findUniqueOrThrow({ where: { id } })
     if (version !== undefined && version !== prior.version) throw new AppError('Bài đã thay đổi', 409)
+    if (assetIds?.length && (await db.clip.count({ where: { postId: id } })))
+      throw new AppError('Mixed media', 422)
     if (assetIds) await replace(db, viewer, id, assetIds)
     if (
       !(content ?? prior.content)?.trim() &&

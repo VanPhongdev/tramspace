@@ -1,4 +1,11 @@
-import { memberScope, acceptedBy, actorFields, missing } from '../policies/content.js'
+import {
+  postScope,
+  authorizePost,
+  memberScope,
+  acceptedBy,
+  actorFields,
+  missing,
+} from '../policies/content.js'
 import { windowed } from '../pagination.js'
 import redis from '../lib/redis.js'
 import AppError from '../utils/AppError.js'
@@ -25,7 +32,12 @@ export async function replayMessage(tx, u, id, messageId) {
     where: { conversationId: id, senderId: u, id: messageId, conversation: visible(u) },
   })
   if (!message) throw missing()
-  return message
+  return projectMessage(tx, u, message)
+}
+async function projectMessage(tx, u, { postId, ...message }) {
+  if (!postId) return message
+  const allowed = await tx.post.count({ where: { id: postId, ...postScope(u) } })
+  return { ...message, ...(allowed ? { resourceRef: postId } : { unavailable: true }) }
 }
 async function project(tx, u, row) {
   const left = row.leftId === u,
@@ -42,7 +54,7 @@ async function project(tx, u, row) {
   }
 }
 export async function mailbox(tx, { n, viewer: u, id, data: d, query: q, take }) {
-  if (n === 97) return sync(tx, u, Number(q.after || 0))
+  if (n === 97) return sync(tx, u, Number(q.afterSeq ?? q.after ?? 0))
   if (n === 90) {
     const rows = await tx.user.findMany(
       windowed({
@@ -87,7 +99,17 @@ export async function mailbox(tx, { n, viewer: u, id, data: d, query: q, take })
     peer = left ? row.rightId : row.leftId,
     field = left ? 'leftRead' : 'rightRead'
   if (n === 87)
-    return tx.message.findMany(windowed({ where: { conversationId: id }, take, orderBy: { seq: 'desc' } }))
+    return Promise.all(
+      (
+        await tx.message.findMany(
+          windowed({
+            where: { conversationId: id, seq: q.afterSeq ? { gt: Number(q.afterSeq) } : undefined },
+            take,
+            orderBy: { seq: 'desc' },
+          }),
+        )
+      ).map((x) => projectMessage(tx, u, x)),
+    )
   let result = { ok: true }
   if (n === 89) {
     if (d.throughSeq <= row[field]) return result
@@ -97,29 +119,56 @@ export async function mailbox(tx, { n, viewer: u, id, data: d, query: q, take })
   } else {
     await friend(peer)
     await tx.conversation.update({ where: { id }, data: { updatedAt: new Date() } })
-    result = await tx.message.create({ data: { conversationId: id, senderId: u, text: d.text } })
+    if (d.resourceRef) {
+      await authorizePost(tx, u, d.resourceRef)
+      await authorizePost(tx, peer, d.resourceRef)
+    }
+    result = await projectMessage(
+      tx,
+      u,
+      await tx.message.create({
+        data: { conversationId: id, senderId: u, text: d.text ?? '', postId: d.resourceRef },
+      }),
+    )
   }
   await tx.signal.createMany({ data: [u, peer].map((recipientId) => ({ recipientId, topic: 'refresh' })) })
   return result
 }
 
-export async function invalidate(db,{n,viewer:u,id,req},result){
- const recipients=new Set([u])
- if([53,64,65,117].includes(n))recipients.add(id)
- if(n===105)recipients.add(req.params.userId)
- if([22,29,31,32,37,39,41].includes(n)){
- const postId=[37,39,41].includes(n)?result.postId:n===22?result.id:id
- if(postId){
- const post=await db.post.findUnique({where:{id:postId},select:{userId:true,visibility:true,groupId:true}})
- if(post){
- recipients.add(post.userId)
- const scope=post.groupId?{memberships:{some:{groupId:post.groupId,state:'ACTIVE'}}}:post.visibility==='PRIVATE'?null:acceptedBy(post.userId)
- if(scope){
- const peers=await db.user.findMany({where:{...scope,...memberScope(post.userId),AND:[memberScope(u)],sessions:{some:{revokedAt:null,expiresAt:{gt:new Date()}}}},select:{id:true}})
- for(const peer of peers)recipients.add(peer.id)
- }
- }
- }
- }
- await db.signal.createMany({data:Array.from(recipients,recipientId=>({recipientId,topic:'refresh'}))})
+export async function invalidate(db, { n, viewer: u, id, req }, result) {
+  const recipients = new Set([u])
+  if ([53, 64, 65, 117].includes(n)) recipients.add(id)
+  if (n === 105) recipients.add(req.params.userId)
+  if ([22, 29, 31, 32, 37, 39, 41].includes(n)) {
+    const postId = [37, 39, 41].includes(n) ? result.postId : n === 22 ? result.id : id
+    if (postId) {
+      const post = await db.post.findUnique({
+        where: { id: postId },
+        select: { userId: true, visibility: true, groupId: true },
+      })
+      if (post) {
+        recipients.add(post.userId)
+        const scope = post.groupId
+          ? { memberships: { some: { groupId: post.groupId, state: 'ACTIVE' } } }
+          : post.visibility === 'PRIVATE'
+            ? null
+            : acceptedBy(post.userId)
+        if (scope) {
+          const peers = await db.user.findMany({
+            where: {
+              ...scope,
+              ...memberScope(post.userId),
+              AND: [memberScope(u)],
+              sessions: { some: { revokedAt: null, expiresAt: { gt: new Date() } } },
+            },
+            select: { id: true },
+          })
+          for (const peer of peers) recipients.add(peer.id)
+        }
+      }
+    }
+  }
+  await db.signal.createMany({
+    data: Array.from(recipients, (recipientId) => ({ recipientId, topic: 'refresh' })),
+  })
 }

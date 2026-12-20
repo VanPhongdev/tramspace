@@ -27,7 +27,9 @@ export function postScope(viewer) {
     restricted: false,
     user: memberScope(viewer),
     OR: [
-{groupId:null,userId:viewer},{groupId:null,visibility:'PUBLIC'},{groupId:null,visibility:'FRIENDS',user:acceptedBy(viewer)},
+      { groupId: null, userId: viewer },
+      { groupId: null, visibility: 'PUBLIC' },
+      { groupId: null, visibility: 'FRIENDS', user: acceptedBy(viewer) },
       {
         group: {
           closed: false,

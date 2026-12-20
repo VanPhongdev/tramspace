@@ -43,7 +43,9 @@ export async function administration(tx, { viewer: u, n, id, data: d, query: q, 
       ],
       ['reports', 'report', { state: 'OPEN' }],
     ]) {
-      const count = await tx[model].count({ where })
+      const count = await tx[model].count({
+        where: { ...where, ...(q.from || q.to ? { createdAt: { gte: q.from, lt: q.to } } : {}) },
+      })
       if (count >= 5) result[key] = count
     }
     return result

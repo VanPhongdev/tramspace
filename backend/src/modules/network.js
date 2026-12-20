@@ -29,7 +29,7 @@ export async function network(tx, { n, id, viewer: u, data: d, req, query: q, ta
     return tx.topic.findMany(
       page({ name: { startsWith: q.q?.normalize().toLowerCase() }, posts: { some: publicPosts } }),
     )
-  if (n === 94) return trends(tx, u, q.period, take)
+  if (n === 94) return trends(tx, u, q.window ?? q.period, take)
   if (n === 95)
     return tx.user.findMany(
       page(
@@ -53,8 +53,8 @@ export async function network(tx, { n, id, viewer: u, data: d, req, query: q, ta
     const scope =
       n === 106
         ? { ...postScope(u), groupId: id }
-        : n === 92
-          ? { ...publicPosts, tags: { some: { id } } }
+        : n === 92 || q.topicId
+          ? { ...publicPosts, tags: { some: { id: id ?? q.topicId } } }
           : publicPosts
     if (
       n === 106 &&
@@ -65,8 +65,10 @@ export async function network(tx, { n, id, viewer: u, data: d, req, query: q, ta
       throw missing()
     return (await tx.post.findMany(page(scope, { include: includeFor(u) }))).map(buildPostResponse)
   }
-  if (n >= 107) {
+  if (n >= 107 && n <= 111) {
+    const memberGroup = { closed: false, owner: members, members: { some: { userId: u, state: 'ACTIVE' } } }
     const where = {
+      AND: [{ OR: [{ communityId: null }, { community: memberGroup }] }],
       owner: members,
       OR: [{ ownerId: u }, { audience: 'PUBLIC' }, { audience: 'FRIENDS', owner: acceptedBy(u) }],
     }
@@ -78,12 +80,21 @@ export async function network(tx, { n, id, viewer: u, data: d, req, query: q, ta
     if (n === 108)
       return tx.event.findMany(
         page(
-          { ...where, cancelled: false, endsAt: { gt: new Date() } },
+          { ...where, cancelled: false, startsAt: { gte: q.from, lte: q.to }, endsAt: { gt: new Date() } },
           { include, orderBy: [{ startsAt: 'asc' }, { id: 'asc' }] },
         ),
       )
     if (n === 107 || n === 110) {
-      const fields = { ...d, startsAt: new Date(d.startsAt), endsAt: new Date(d.endsAt) }
+      const prior = n === 110 ? await tx.event.findFirst({ where: { ...where, id, ownerId: u } }) : null
+      if (n === 110 && !prior) throw missing()
+      if (d.communityId && !(await tx.community.count({ where: { ...memberGroup, id: d.communityId } })))
+        throw missing()
+      if (prior && d.communityId && prior.communityId !== d.communityId) throw conflict()
+      const fields = {
+        ...d,
+        startsAt: new Date(d.startsAt ?? prior.startsAt),
+        endsAt: new Date(d.endsAt ?? prior.endsAt),
+      }
       if (fields.endsAt <= fields.startsAt || (!d.cancelled && fields.endsAt <= new Date())) throw conflict()
       if (n === 107) return tx.event.create({ data: { ...fields, ownerId: u } })
       const changed = await tx.event.updateMany({
@@ -116,6 +127,20 @@ export async function network(tx, { n, id, viewer: u, data: d, req, query: q, ta
   if (n === 101) {
     if (row.ownerId !== u) throw deny()
     if (row.version !== d.version) throw conflict()
+    if (d.ownerId && d.ownerId !== u) {
+      const next = await tx.membership.findFirst({
+        where: { groupId: id, userId: d.ownerId, state: 'ACTIVE', user: members },
+      })
+      if (!next) throw missing()
+      await tx.membership.update({
+        where: { id: row.members[0].id },
+        data: { role: 'MEMBER', version: { increment: 1 } },
+      })
+      await tx.membership.update({
+        where: { id: next.id },
+        data: { role: 'OWNER', version: { increment: 1 } },
+      })
+    }
     return tx.community.update({ where: { id }, data: { ...d, version: { increment: 1 } } })
   }
   const me = row.members[0]
@@ -126,7 +151,8 @@ export async function network(tx, { n, id, viewer: u, data: d, req, query: q, ta
         data: { groupId: id, userId: u, role: 'MEMBER', state: row.mode === 'OPEN' ? 'ACTIVE' : 'PENDING' },
       })
     )
-  if (!me || (me.role === 'OWNER' && n === 103)) throw deny()
+  if(!me)throw missing()
+  if (me.role === 'OWNER' && n === 103) throw deny()
   if (n === 103) {
     await tx.membership.delete({ where: { id: me.id } })
     return { ok: true }
@@ -134,7 +160,44 @@ export async function network(tx, { n, id, viewer: u, data: d, req, query: q, ta
   if (me.state !== 'ACTIVE') throw deny()
   const manage = me.role !== 'MEMBER'
   const scope = { groupId: id, user: members, state: { in: manage ? ['ACTIVE', 'PENDING'] : ['ACTIVE'] } }
+  if (n === 104 && q.status) {
+    if (q.status === 'PENDING' && !manage) throw deny()
+    scope.state = q.status
+  }
   if (n === 104) return tx.membership.findMany(page(scope, { include: { user: { select: actorFields } } }))
+  if (n === 133) {
+    if (!manage) throw deny()
+    const post = await tx.post.findFirst({ where: { id: req.params.postId, groupId: id, ...postScope(u) } })
+    if (!post || post.userId === u) throw missing()
+    if (post.version !== d.version) throw conflict()
+    if (
+      me.role !== 'OWNER' &&
+      (await tx.membership.count({
+        where: { groupId: id, userId: post.userId, role: { in: ['MODERATOR', 'OWNER'] } },
+      }))
+    )
+      throw deny()
+    await tx.post.update({ where: { id: post.id }, data: { restricted: true, version: { increment: 1 } } })
+    const report = await tx.report.create({
+      data: {
+        targetType: 'POST',
+        targetId: post.id,
+        ownerId: post.userId,
+        reporterId: u,
+        state: 'CLOSED',
+        reason: 'OTHER',
+      },
+    })
+    return tx.moderationAction.create({
+      data: {
+        reportId: report.id,
+        reviewerId: u,
+        reason: d.reason,
+        action: 'RESTRICT',
+        version: report.version,
+      },
+    })
+  }
   if (!manage || req.params.userId === u) throw deny()
   const target = await tx.membership.findFirst({ where: { ...scope, userId: req.params.userId } })
   if (
@@ -150,5 +213,6 @@ export async function network(tx, { n, id, viewer: u, data: d, req, query: q, ta
     DEMOTE: target.role === 'MODERATOR' && { role: 'MEMBER' },
   }[d.action]
   if (!data) throw conflict()
-  return tx.membership.update({ where: { id: target.id }, data })
+  if (d.version && d.version !== target.version) throw conflict()
+  return tx.membership.update({ where: { id: target.id }, data: { ...data, version: { increment: 1 } } })
 }

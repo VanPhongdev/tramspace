@@ -163,6 +163,15 @@ test('AC29 approval, scope and immediate revocation', async () => {
   )
   expect((await get(b, path + '/posts'))[0].id).toBe(p.id)
   await send(c, 'get', '/posts/' + p.id).expect(404)
+  const second = data(
+    await send(b, 'post', '/posts', { groupId: g.id, text: 'Group rule', audience: 'PRIVATE' }).expect(201),
+  )
+  const restrict = path + '/posts/' + second.id + '/restrict'
+  const decision = { version: second.version, reason: 'Group moderation' }
+  await send(c, 'post', restrict, decision).expect(404)
+  await send(a, 'post', restrict, decision).expect(200)
+  await send(b, 'get', '/posts/' + second.id).expect(404)
+  await send(a, 'get', '/admin/users').expect(403)
   await send(b, 'delete', path + '/members/me').expect(200)
   await send(b, 'get', '/posts/' + p.id).expect(404)
 })
@@ -228,9 +237,23 @@ test('AC22 AC23 AC28 one pair, two sockets, replay and revocation', async () => 
     expect((await get(b, '/realtime/sync?after=' + signal.throughSeq)).throughSeq).toBeGreaterThan(
       signal.throughSeq,
     )
+    const reference = await publish(a, 'Link')
+    await send(a, 'post', path, { resourceRef: reference.id, clientId: randomUUID() }).expect(201)
+    expect((await get(b, path))[0].resourceRef).toBe(reference.id)
+    await db.post.update({ where: { id: reference.id }, data: { visibility: 'PRIVATE' } })
+    expect((await get(b, path))[0]).toMatchObject({ unavailable: true })
+    expect((await get(b, path))[0].resourceRef).toBeUndefined()
     await send(a, 'put', '/me/blocks/' + b.id).expect(200)
     await send(b, 'get', path).expect(404)
     await send(a, 'post', path, { text: 'Hello' }, key).expect(404)
+    sockets[1].disconnect()
+    const again = once(sockets[1], 'connect')
+    sockets[1].connect()
+    await again
+    const replay = once(sockets[1], 'sync')
+    sockets[1].emit('subscribe', signal.throughSeq)
+    const [latest] = await replay
+    expect(latest.throughSeq).toBeGreaterThan(signal.throughSeq)
     const disconnected = once(sockets[1], 'disconnect')
     await db.session.updateMany({ where: { userId: b.id }, data: { revokedAt: new Date() } })
     await disconnected
@@ -240,29 +263,160 @@ test('AC22 AC23 AC28 one pair, two sockets, replay and revocation', async () => 
   }
 }, 20000)
 
-test('AC31 mocked providers, one time state and explicit identity binding',async()=>{
- const {vi}=await import('vitest')
- vi.stubEnv('API_PUBLIC_URL','http://localhost:3000')
- try{
- for(const provider of ['google','github']){
- for(const suffix of ['_CLIENT_ID','_CLIENT_SECRET'])vi.stubEnv(provider.toUpperCase()+suffix,randomUUID())
- const url='/auth/oauth/'+provider
- const subject=String(Date.now())
- vi.stubGlobal('fetch',async (url,options)=>Response.json(options.method?{access_token:randomUUID()}:{sub:subject,id:Number(subject)}))
- async function runFlow(intent){
- const csrf=await api.get(base+'/auth/csrf')
- const start=await send(intent==='link'?r2:null,'post',url+'/start',{intent,...intent==='link'?{currentPassword}:{}}).set('Origin',origin).set('Cookie',csrf.headers['set-cookie'][0].split(';')[0]).set('X-CSRF-Token',data(csrf).csrfToken).expect(200)
- const params=new URL(data(start).url).searchParams
- expect(params.get('code_challenge_method')).toBe('S256')
- const callback=()=>api.get(base+url+'/callback').query({state:params.get('state'),code:randomUUID()}).set('Cookie',start.headers['set-cookie'][0].split(';')[0])
- const res=await callback().expect(303)
- await callback().expect(401)
- return res.headers.location
- }
- expect(await runFlow('login')).toBe(origin+'/login?oauth=failed')
- expect(await runFlow('link')).toBe(origin+'/settings')
- expect(await runFlow('login')).toBe(origin+'/')
- await send(r2,'delete','/me/identities/'+provider,{currentPassword}).expect(200)
- }
- }finally{vi.unstubAllGlobals();vi.unstubAllEnvs()}
+test('AC31 mocked providers, one time state and explicit identity binding', async () => {
+  const { vi } = await import('vitest')
+  vi.stubEnv('API_PUBLIC_URL', 'http://localhost:3000')
+  try {
+    for (const provider of ['google', 'github']) {
+      for (const suffix of ['_CLIENT_ID', '_CLIENT_SECRET'])
+        vi.stubEnv(provider.toUpperCase() + suffix, randomUUID())
+      const url = '/auth/oauth/' + provider
+      const subject = String(Date.now())
+      vi.stubGlobal('fetch', async (url, options) =>
+        Response.json(
+          options.method ? { access_token: randomUUID() } : { sub: subject, id: Number(subject) },
+        ),
+      )
+      async function runFlow(intent) {
+        const csrf = await api.get(base + '/auth/csrf')
+        const start = await send(intent === 'link' ? r2 : null, 'post', url + '/start', {
+          intent,
+          ...(intent === 'link' ? { currentPassword } : {}),
+        })
+          .set('Origin', origin)
+          .set('Cookie', csrf.headers['set-cookie'][0].split(';')[0])
+          .set('X-CSRF-Token', data(csrf).csrfToken)
+          .expect(200)
+        const params = new URL(data(start).url).searchParams
+        expect(params.get('code_challenge_method')).toBe('S256')
+        const callback = () =>
+          api
+            .get(base + url + '/callback')
+            .query({ state: params.get('state'), code: randomUUID() })
+            .set('Cookie', start.headers['set-cookie'][0].split(';')[0])
+        const res = await callback().expect(303)
+        await callback().expect(401)
+        return res.headers.location
+      }
+      expect(await runFlow('login')).toBe(origin + '/login?oauth=failed')
+      expect(await runFlow('link')).toBe(origin + '/settings')
+      expect(await runFlow('login')).toBe(origin + '/')
+      await send(r2, 'delete', '/me/identities/' + provider, { currentPassword }).expect(200)
+    }
+  } finally {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+  }
+})
+test('AC19 story expiry and owner controls', async () => {
+  const { default: sharp } = await import('sharp')
+  const bytes = await sharp({ create: { width: 8, height: 8, channels: 3, background: 'blue' } })
+    .png()
+    .toBuffer()
+  const upload = data(
+    await send(a, 'post', '/uploads', {
+      draftId: randomUUID(),
+      purpose: 'STORY',
+      files: [{ clientFileId: randomUUID(), width: 8, height: 8, mime: 'image/png', size: bytes.length }],
+    }).expect(201),
+  )
+  const assetId = upload.assets[0].id
+  await send(a, 'post', '/assets/' + assetId + '/confirm', bytes)
+    .set('Content-Type', 'application/octet-stream')
+    .expect(200)
+  const body = { assetId, audience: 'PRIVATE', caption: 'Morning' }
+  await send(c, 'post', '/stories', body).expect(404)
+  const story = data(await send(a, 'post', '/stories', body).expect(201))
+  const path = '/stories/' + story.id
+  await send(c, 'get', path).expect(404)
+  await send(c, 'get', '/assets/' + assetId + '/content').expect(404)
+  await send(a, 'get', '/assets/' + assetId + '/content').expect(200)
+  await db.story.update({ where: { id: story.id }, data: { expiresAt: new Date(0) } })
+  await send(a, 'get', path).expect(404)
+  await send(a, 'get', '/assets/' + assetId + '/content').expect(404)
+})
+test('AC20 AC21 signed metadata callback, replay, ownership and reels', async () => {
+  const { v2: cloud } = await import('cloudinary')
+  const old = cloud.config().api_secret
+  cloud.config({ api_secret: randomUUID() })
+  try {
+    const url = '/integrations/media/events'
+    const create = async () => {
+      const row = data(await send(a, 'post', '/clips', { mime: 'video/mp4', size: 1024 }).expect(201))
+      return db.clip.update({ where: { id: row.id }, data: { state: 'PROCESSING' } })
+    }
+    const clip = await create()
+    const body = { clipId: clip.id, audience: 'PUBLIC', caption: 'Ocean' }
+    await send(a, 'post', '/reels', body).expect(422)
+    const event = (row, duration, age = 0) => {
+      const ts = String(Math.floor(Date.now() / 1000) - age)
+      const info = {
+        public_id: row.ref,
+        type: 'authenticated',
+        resource_type: 'video',
+        format: 'mp4',
+        video: { codec: 'h264' },
+        duration,
+        width: 720,
+        height: 1280,
+        bytes: 1024,
+      }
+      const sig = cloud.utils.webhook_signature(JSON.stringify(info), ts, {
+        api_secret: cloud.config().api_secret,
+        signature_algorithm: cloud.config().signature_algorithm,
+      })
+      return send(null, 'post', url, info).set('X-Cld-Timestamp', ts).set('X-Cld-Signature', sig)
+    }
+    await event(clip, 12, 601).expect(401)
+    await event(clip, 12).expect(200)
+    await event(clip, 12).expect(200)
+    await send(c, 'post', '/reels', body).expect(422)
+    const reel = data(await send(a, 'post', '/reels', body).expect(201))
+    expect((await get(c, '/reels')).some((x) => x.id === reel.id)).toBe(true)
+    const bad = await create()
+    await event(bad, 301).expect(200)
+    expect((await get(a, '/assets/' + bad.id)).state).toBe('FAILED')
+    await send(a, 'post', '/assets/' + bad.id + '/retry').expect(200)
+  } finally {
+    cloud.config({ api_secret: old })
+  }
+})
+
+test('AC32 AC34 separate grants, account history and old session rejection', async () => {
+  const admin = actors[5],
+    target = actors[6]
+  await send(admin, 'get', '/admin/users').expect(403)
+  await grant(admin, 'USER_ADMIN')
+  await db.user.update({ where: { id: admin.id }, data: { password: await bcrypt.hash(currentPassword, 4) } })
+  const { epoch } = await db.user.findUnique({ where: { id: admin.id } })
+  const s = await db.session.create({
+    data: {
+      userId: admin.id,
+      device: 'lab',
+      epoch,
+      digest: randomUUID(),
+      expiresAt: new Date(Date.now() + 3600000),
+      remember: false,
+    },
+  })
+  admin.accessToken = signAccessToken(admin.id, s.id, epoch)
+  const path = '/admin/users/' + target.id
+  for (const status of ['LOCKED', 'ACTIVE']) {
+    const { version } = await get(admin, path)
+    await send(admin, 'patch', path + '/status', {
+      currentPassword,
+      status,
+      reason: 'Independent check',
+      version,
+    }).expect(200)
+    await send(target, 'get', '/me').expect(401)
+  }
+  expect(await get(admin, path + '/history')).toHaveLength(2)
+  await send(admin, 'get', '/admin/metrics').expect(403)
+  const grantRow = await grant(c, 'ANALYST')
+  const stats = await get(c, '/admin/metrics')
+  expect(stats.active).toBe(await db.user.count({ where: { status: 'ACTIVE' } }))
+  expect(Object.keys(stats).every((x) => ['active', 'posts', 'reports'].includes(x))).toBe(true)
+  await db.roleGrant.update({ where: { id: grantRow.id }, data: { revokedAt: new Date() } })
+  await send(c, 'get', '/admin/metrics').expect(403)
 })

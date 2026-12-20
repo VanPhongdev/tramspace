@@ -14,6 +14,11 @@ export function page(q, viewer, path) {
     q.userId,
     q.after,
     q.period,
+    q.window,
+    q.afterSeq,
+    q.topicId,
+    q.from,
+    q.to,
   ])
   let snapshot = Date.now(),
     last

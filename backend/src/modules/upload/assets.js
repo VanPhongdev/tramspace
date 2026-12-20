@@ -3,7 +3,7 @@ import sharp from 'sharp'
 import { v2 as cloud } from 'cloudinary'
 import db from '../../lib/prisma.js'
 import AppError from '../../utils/AppError.js'
-import { atomic, missing, memberScope, postScope } from '../../policies/content.js'
+import { acceptedBy, atomic, missing, memberScope, postScope } from '../../policies/content.js'
 import { enqueue } from '../../outbox.js'
 
 const testStore = new Map()
@@ -144,6 +144,17 @@ export async function content(viewer, id) {
       id,
       state: 'ATTACHED',
       OR: [
+        {
+          story: {
+            expiresAt: { gt: new Date() },
+            owner: memberScope(viewer),
+            OR: [
+              { ownerId: viewer },
+              { audience: 'PUBLIC' },
+              { audience: 'FRIENDS', owner: acceptedBy(viewer) },
+            ],
+          },
+        },
         { media: { is: { post: postScope(viewer) } } },
         { owner: { ...memberScope(viewer), OR: [{ avatarUrl: path(id) }, { coverUrl: path(id) }] } },
       ],

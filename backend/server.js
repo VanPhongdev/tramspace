@@ -1,5 +1,6 @@
 import 'dotenv/config'
 import { openStream } from './src/stream.js'
+import { sweepMedia } from './src/modules/visual.js'
 import app from './src/app.js'
 import db from './src/lib/prisma.js'
 import redis from './src/lib/redis.js'
@@ -16,13 +17,14 @@ cloud.config({
 })
 const server = app.listen(process.env.PORT || 3000)
 const io = openStream(server)
-server.requestTimeout = 15000
+server.requestTimeout = 300000
 let pending,
   lastSweep = 0
 async function tick() {
   if (Date.now() - lastSweep > 60000) {
     await reconcile()
-    await db.signal.deleteMany({where:{createdAt:{lt:new Date(Date.now()-7*86400000)}}})
+    await sweepMedia()
+    await db.signal.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - 7 * 86400000) } } })
     lastSweep = Date.now()
   }
   for (let i = 0; i < 20 && !app.locals.draining; i++) if (!(await dispatch())) break
