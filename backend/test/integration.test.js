@@ -21,7 +21,7 @@ const api = request(app)
 const users = {}
 const items = {}
 const matrix = manifest.filter(row=>row.operation)
-const fixture = name => ({displayName:'Lab User',email:run+name+'@example.invalid',password:'disabled'})
+const fixture = name => ({displayName:'Lab User',email:run+name+'@example.invalid',password:randomUUID()})
 function as(actor,method,path) {
   const call = api[method]('/api'+path)
   return actor === 'guest' ? call : call.set('Authorization','Bearer '+signAccessToken(users[actor[0]]))
@@ -284,7 +284,7 @@ test('status, default audience, reaction kinds, revoked access and DTO',async()=
   await as('K','get','/home').expect(401)
 })
 
-test('INV-1/2/3/11/13 actor snapshots and counters under contention',async()=>{
+test('INV-1/2/3/11 actor snapshots and counters under contention',async()=>{
   const posted=await as('L','post','/posts').send({content:'synthetic',visibility:'PUBLIC'}).expect(200)
   const id=posted.body.data.id
   expect(Object.keys(posted.body.data.author).sort()).toEqual(['avatarUrl','badge','id','name','username'])
@@ -335,4 +335,19 @@ test('comment creation rolls back on post counter failure',async()=>{
     await db.$executeRawUnsafe('DROP TRIGGER IF EXISTS m1_fail ON posts')
     await db.$executeRawUnsafe('DROP FUNCTION m1_post_failure()')
   }
+})
+
+test('DB-716 INV-13 concurrent disjoint updates retain both fields', async()=>{
+  const created=await as('Q','post','/posts').send({content:'old',visibility:'PUBLIC'}).expect(200)
+  const id=created.body.data.id
+  const patch=data=>as('Q','patch','/posts/'+id).send(data).expect(200)
+  await Promise.all([patch({content:'new'}),patch({visibility:'FRIENDS'})])
+  expect(await snapshot(id)).toMatchObject({content:'new',visibility:'FRIENDS'})
+})
+
+test('DB-717 two comment authors commit without counter drift',async()=>{
+  const {p}=await createItem('PUBLIC')
+  const post = user => as(user,'post','/comments/post/'+p).send({content:'concurrent'}).expect(200)
+  await Promise.all([post('X'),post('Y')])
+  expect((await snapshot(p)).commentCount).toBe(4)
 })
