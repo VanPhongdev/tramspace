@@ -46,3 +46,22 @@
     display: none;
   }
 }
+
+article a.discovery-item {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  overflow-wrap: anywhere;
+}
+.mailbox .thread form {
+  display: flex;
+  flex-direction: row;
+  gap: 8px;
+  align-items: end;
+}
+.mailbox .thread textarea {
+  min-height: 48px;
+  height: 48px;
+  flex: 1;
+  min-width: 0;
+}

@@ -223,7 +223,9 @@ export default function LoginPage({ mode }) {
         </button>
         {login ? (
           <>
-            <Identities/><Link to="/forgot">{t(copy.forgotPassword)}</Link>
+            <Link to="/about">{t('Giới thiệu TramSpace|About TramSpace')}</Link>
+            <Identities />
+            <Link to="/forgot">{t(copy.forgotPassword)}</Link>
             <Link to="/verify">{t(copy.verifyEmail)}</Link>
             <hr />
             <Link className="soft" to="/register">

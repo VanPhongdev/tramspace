@@ -131,7 +131,7 @@ function Browse({ section, id }) {
                   )}
                 </Link>
               ) : (
-                <Link to={'/discover/' + section + '/' + x.id}>
+                <Link className="discovery-item" to={'/discover/' + section + '/' + x.id}>
                   <h2>{x.name}</h2>
                   <Description x={x} />
                 </Link>
@@ -318,11 +318,19 @@ function Detail({ path, group }) {
   )
 }
 function Group({ path, me }) {
+  const [target, choose] = useState(null)
+  const restrict = useAction(
+    (reason) =>
+      request(path + '/posts/' + target.id + '/restrict', 'POST', { reason, version: target.version }),
+    () => choose(null),
+  )
   const { t } = useApp(),
     q = useList(path + '/members'),
     posts = useList(path + '/posts'),
     [text, set] = useState('')
-  const act = useAction(([id, action]) => request(path + '/members/' + id, 'PATCH', { action }))
+  const act = useAction(([id, action, version]) =>
+    request(path + '/members/' + id, 'PATCH', { action, version }),
+  )
   const send = useAction(
     () => request('posts', 'POST', { text, audience: 'PRIVATE', groupId: me.groupId }),
     () => set(''),
@@ -347,7 +355,11 @@ function Group({ path, me }) {
                       ? [x.role === 'MEMBER' ? 'PROMOTE' : 'DEMOTE']
                       : []),
                 ].map((k) => (
-                  <button key={k} disabled={act.isPending} onClick={() => act.mutate([x.userId, k])}>
+                  <button
+                    key={k}
+                    disabled={act.isPending}
+                    onClick={() => act.mutate([x.userId, k, x.version])}
+                  >
                     {t(labels[k])}
                   </button>
                 ))}
@@ -368,8 +380,32 @@ function Group({ path, me }) {
         </label>
         <button disabled={send.isPending}>{t('Đăng trong nhóm|Post in group')}</button>
       </form>
-      {!posts.error && posts.items.map((p) => <FeedPost key={p.id} post={p} />)}
+      {!posts.error &&
+        posts.items.map((p) => (
+          <div key={p.id}>
+            <FeedPost post={p} />
+            {me.role !== 'MEMBER' && p.author.id !== me.userId && (
+              <button onClick={() => choose(p)}>{t('Hạn chế trong nhóm|Restrict in group')}</button>
+            )}
+          </div>
+        ))}
       <Status q={posts} />
+      {target && (
+        <Dialog title="Hạn chế bài viết|Restrict post" close={() => choose(null)}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              restrict.mutate(e.currentTarget.elements.reason.value)
+            }}
+          >
+            <label>
+              {t('Lý do|Reason')}
+              <textarea name="reason" minLength={3} maxLength={500} required />
+            </label>
+            <button disabled={restrict.isPending}>{t('Xác nhận|Confirm')}</button>
+          </form>
+        </Dialog>
+      )}
     </>
   )
 }

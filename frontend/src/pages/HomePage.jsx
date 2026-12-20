@@ -1,3 +1,4 @@
+import { Stories } from '../components/Visual'
 import { useState } from 'react'
 import { copy } from '../lib/copy'
 import { Link, useLocation, useParams, useSearchParams, useOutletContext } from 'react-router-dom'
@@ -58,6 +59,7 @@ export default function HomePage() {
     labels = { '': copy.allFormats, images: copy.photos, text: copy.text }
   return (
     <>
+      {!saved && <Stories />}
       {!saved && (
         <div className="card pad row quick">
           <Avatar user={user} />

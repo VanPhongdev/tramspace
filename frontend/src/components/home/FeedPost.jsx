@@ -1,3 +1,4 @@
+import { Player } from '../Visual'
 import { copy } from '../../lib/copy'
 import { useRef, useState, useEffect } from 'react'
 import { useQueryClient, useMutation } from '@tanstack/react-query'
@@ -214,7 +215,7 @@ function Thread({ postId, parent }) {
           aria-label={t(parent ? copy.replyAlt : copy.comment)}
           value={text}
           maxLength={2000}
-          disabled={add.isPending}
+          readOnly={add.isPending}
           onChange={(e) => {
             attempt.current = null
             set(e.target.value)
@@ -427,7 +428,7 @@ export default function FeedPost({ post, detail = false }) {
         </div>
         {post.content && <p>{post.content}</p>}
       </div>
-      <Media post={post} />
+      {post.clipId ? <Player id={post.clipId} /> : <Media post={post} />}
       <div className="pad foot">
         <div className="row between">
           <button onClick={() => set('people')}>

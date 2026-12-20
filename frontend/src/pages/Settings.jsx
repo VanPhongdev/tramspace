@@ -195,6 +195,7 @@ function Editor({ profile: p, privacy, refresh }) {
                 <option value="PRIVATE">{t(copy.onlyMe)}</option>
               </select>
             </label>
+            <Link to="/terms">{t('Điều khoản và quyền riêng tư|Terms and privacy')}</Link>
             <Link to="/blocks">{t('Đã chặn|Blocked people')}</Link>
           </>
         ) : (

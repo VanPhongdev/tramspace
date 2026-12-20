@@ -1,3 +1,5 @@
+import { Info } from './pages/Info'
+import { Reels } from './components/Visual'
 import { Review, ReportForm, Lists, Results, Connections, ShareDetail, Alerts } from './pages/Social'
 import { copy } from './lib/copy'
 import { useState, useEffect, useLayoutEffect, lazy, Suspense } from 'react'
@@ -11,11 +13,12 @@ import { Failure } from './components/UI'
 const Auth = lazy(() => import('./pages/LoginPage')),
   Profile = lazy(() => import('./pages/ProfilePage')),
   Settings = lazy(() => import('./pages/Settings'))
-import Messages, { Stream } from './pages/Messages'
+const Stream = lazy(() => import('./lib/Stream').then((module) => ({ default: module.Stream })))
+const Messages = lazy(() => import('./pages/Messages'))
 import './pages/messages.css'
-import {lazy,Suspense} from 'react'
-const Network=lazy(()=>import('./pages/Network'))
-const Operations=lazy(()=>import('./pages/Operations'))
+
+const Network = lazy(() => import('./pages/Network'))
+const Operations = lazy(() => import('./pages/Operations'))
 function Workspace() {
   const [client] = useState(
     () =>
@@ -54,46 +57,64 @@ function Workspace() {
   }, [location.key])
   return (
     <QueryClientProvider client={client}>
-      <Stream /><Suspense fallback={<div className='skeleton' role='status'/>}>
-      <Routes>
-        <Route path="/operations/:id?" element={<Operations />} />
-        <Route path="/review/:id?" element={<Review />} />
-        <Route element={<MainLayout />}>
-          <Route path="/messages/:id?" element={<Messages />} />
-          <Route path="/discover/:section?/:id?" element={<Network />} />
-          <Route path="/connections" element={<Connections />} />
-          <Route path="/notifications" element={<Alerts />} />
-          <Route path="/search" element={<Results />} />
-          <Route path="/report/:targetType/:id" element={<ReportForm />} />
-          {['blocks', 'reports', 'shares'].map((type) => (
-            <Route key={type} path={'/' + type} element={<Lists key={type} type={type} />} />
-          ))}
-          <Route path="/shares/:id" element={<ShareDetail />} />
-          {['/', '/saved', '/posts/:id'].map((path) => (
-            <Route key={path} path={path} element={<HomePage />} />
-          ))}
-          <Route path="/profile/:handle" element={<Profile />} />
-          <Route path="/settings/*" element={<Settings />} />
-          <Route path="*" element={<Navigate replace to="/" />} />
-        </Route>
-      </Routes>
-    </Suspense></QueryClientProvider>
+      <Suspense fallback={null}>
+        <Stream />
+      </Suspense>
+      <Suspense fallback={<div className="skeleton" role="status" />}>
+        <Routes>
+          <Route path="/operations/:id?" element={<Operations />} />
+          <Route path="/review/:id?" element={<Review />} />
+          <Route element={<MainLayout />}>
+            <Route path="/reels" element={<Reels />} />
+            <Route path="/messages/:id?" element={<Messages />} />
+            <Route path="/discover/:section?/:id?" element={<Network />} />
+            <Route path="/connections" element={<Connections />} />
+            <Route path="/notifications" element={<Alerts />} />
+            <Route path="/search" element={<Results />} />
+            <Route path="/report/:targetType/:id" element={<ReportForm />} />
+            {['blocks', 'reports', 'shares'].map((type) => (
+              <Route key={type} path={'/' + type} element={<Lists key={type} type={type} />} />
+            ))}
+            <Route path="/shares/:id" element={<ShareDetail />} />
+            {['/', '/saved', '/posts/:id'].map((path) => (
+              <Route key={path} path={path} element={<HomePage />} />
+            ))}
+            <Route path="/profile/:handle" element={<Profile />} />
+            <Route path="/terms" element={<Info terms />} />
+            <Route path="/about" element={<Info />} />
+            <Route path="/settings/*" element={<Settings />} />
+            <Route path="*" element={<Navigate replace to="/" />} />
+          </Route>
+        </Routes>
+      </Suspense>
+    </QueryClientProvider>
   )
 }
 const scrollPositions = new Map()
 function Router() {
+  const [guest] = useState(() => new QueryClient())
   const { user, t } = useApp()
   return (
     <Suspense fallback={<p role="status">{t(copy.loading)}</p>}>
       {user ? (
         <Workspace key={user.id} />
       ) : (
-        <Routes>
-          {['login', 'register', 'verify', 'forgot', 'reset'].map((mode) => (
-            <Route key={mode} path={'/' + mode} element={<Auth key={mode} mode={mode} />} />
-          ))}
-          <Route path="*" element={<Navigate replace to="/login" />} />
-        </Routes>
+        <QueryClientProvider client={guest}>
+          <Routes>
+            <Route
+              path="/about"
+              element={
+                <main className="solo">
+                  <Info />
+                </main>
+              }
+            />
+            {['login', 'register', 'verify', 'forgot', 'reset'].map((mode) => (
+              <Route key={mode} path={'/' + mode} element={<Auth key={mode} mode={mode} />} />
+            ))}
+            <Route path="*" element={<Navigate replace to="/login" />} />
+          </Routes>
+        </QueryClientProvider>
       )}
     </Suspense>
   )

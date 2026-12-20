@@ -1,56 +1,9 @@
 import { useEffect, useState, useRef } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams, useNavigate } from 'react-router-dom'
-import { io } from 'socket.io-client'
-import { getAccessToken } from '../lib/api'
 import { useApp, useList, useAction, request } from '../lib/state'
 import { Status, Title, Avatar } from '../components/UI'
 
-export function Stream() {
-  const client = useQueryClient()
-  useEffect(() => {
-    let seq = 0,
-      timer,
-      closed = false
-    const socket = io(import.meta.env.VITE_API_URL || window.location.origin, {
-      auth: (done) => done({ token: getAccessToken() }),
-      transports: ['websocket'],
-    })
-    function update() {
-      client.removeQueries({ type: 'inactive', predicate: (q) => q.queryKey[0] !== 'draft' })
-      client.invalidateQueries()
-    }
-    socket.on('connect', () => {
-      socket.emit('subscribe', seq)
-      if (seq) update()
-    })
-    socket.on('sync', (state) => {
-      if (!state.reset && state.throughSeq <= seq) return
-      if (seq || state.throughSeq) update()
-      seq = state.throughSeq
-    })
-    function retry() {
-      if (closed || socket.active) return
-      clearTimeout(timer)
-      timer = setTimeout(async () => {
-        try {
-          await request('me/settings')
-          if (!closed) socket.connect()
-        } catch {
-          retry()
-        }
-      }, 15000)
-    }
-    socket.on('disconnect', retry)
-    socket.on('connect_error', retry)
-    return () => {
-      closed = true
-      clearTimeout(timer)
-      socket.disconnect()
-    }
-  }, [client])
-  return null
-}
 const label = (x) => x.name || x.displayName || x.username
 export default function Messages() {
   const { user, t } = useApp(),
@@ -165,6 +118,8 @@ function Chat({ id, active }) {
           q.items.map((x) => (
             <div key={x.id} className={x.senderId === user.id ? 'soft pad' : 'pad'}>
               <p>{x.text}</p>
+              {x.resourceRef && <Link to={'/posts/' + x.resourceRef}>{t('Mở bài viết|Open post')}</Link>}
+              {x.unavailable && <small>{t('Bài viết không còn khả dụng|Post unavailable')}</small>}
               <small>
                 {new Date(x.createdAt).toLocaleTimeString()}{' '}
                 {x.senderId === user.id && t(active?.readThrough >= x.seq ? 'Đã đọc|Read' : 'Đã gửi|Sent')}
@@ -187,8 +142,14 @@ function Chat({ id, active }) {
             key.current = crypto.randomUUID()
           }}
           required
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              if (text.trim() && !send.isPending && !q.error) send.mutate()
+            }
+          }}
           maxLength={4000}
-          disabled={send.isPending}
+          readOnly={send.isPending}
         />
         <button className="primary" disabled={!!q.error || send.isPending || !text.trim()}>
           {t(send.isPending ? 'Đang gửi|Sending' : send.error ? 'Gửi lại|Retry' : 'Gửi|Send')}

@@ -226,7 +226,8 @@ export function MoreSettings() {
         <Status q={q} />
       ) : (
         <>
-          <Identities linked={q.data.identities||[]}/>{!!q.data.roles?.length && (
+          <Identities linked={q.data.identities || []} />
+          {!!q.data.roles?.length && (
             <Link to="/operations">
               <Shield />
               {t('Quản trị|Administration')}
