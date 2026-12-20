@@ -16,7 +16,35 @@ cloud.config({
   api_secret: process.env.CLOUDINARY_API_SECRET,
 })
 const server = app.listen(process.env.PORT || 3000)
-const io = openStream(server)
+const role = process.env.PROCESS_ROLE || 'combined'
+const io = role !== 'worker' ? openStream(server) : null
+const monitor = setInterval(async () => {
+  const { errors, total } = app.locals.metrics()
+  const stats = {
+    event: 'health',
+    role,
+    rss: process.memoryUsage().rss,
+    cpu: process.cpuUsage(),
+    redis: redis.isReady,
+    sockets: io?.engine.clientsCount || 0,
+    errors,
+    total,
+    alert: errors > total * 0.01,
+  }
+  try {
+    const [queue, dead, stale] = await Promise.all([
+      db.outbox.count({ where: { state: { in: ['WAITING', 'RUNNING'] } } }),
+      db.outbox.count({ where: { state: 'DEAD' } }),
+      db.clip.count({ where: { state: 'PROCESSING', createdAt: { lt: new Date(Date.now() - 900000) } } }),
+    ])
+    Object.assign(stats, { database: true, queue, dead, stale })
+  } catch {
+    stats.database = false
+  }
+  stats.worker = redis.isReady && !!(await redis.exists('worker:alive').catch(() => 0))
+  stats.alert ||= !stats.worker || !stats.database || !stats.redis || stats.dead > 0 || stats.stale > 0
+  console.log(JSON.stringify(stats))
+}, 15000)
 server.requestTimeout = 300000
 let pending,
   lastSweep = 0
@@ -28,9 +56,10 @@ async function tick() {
     lastSweep = Date.now()
   }
   for (let i = 0; i < 20 && !app.locals.draining; i++) if (!(await dispatch())) break
+  await redis.set('worker:alive', '1', { EX: 30 })
 }
 const timer = setInterval(() => {
-  if (!pending)
+  if (role !== 'api' && !pending)
     pending = tick()
       .catch(() => console.error('worker_unavailable'))
       .finally(() => {
@@ -41,7 +70,9 @@ async function shutdown() {
   if (app.locals.draining) return
   app.locals.draining = true
   clearInterval(timer)
-  io.disconnectSockets(true)
+  clearInterval(monitor)
+  io?.disconnectSockets(true)
+  console.log(JSON.stringify({ event: 'draining', role }))
   setTimeout(() => process.exit(1), 9000).unref()
   await Promise.all([pending, new Promise((resolve) => server.close(resolve))])
   if (redis.isOpen) redis.destroy()

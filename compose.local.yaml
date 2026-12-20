@@ -1,0 +1,114 @@
+name: tramspace-local
+x-service: &service
+  restart: unless-stopped
+  networks: [private]
+  logging:
+    options:
+      max-size: 8m
+      max-file: "3"
+x-api: &api
+  <<: *service
+  image: tramspace-api:${RELEASE:-local}
+  build: ./backend
+  environment: &runtime
+    NODE_ENV: production
+    DATABASE_URL: postgresql://tram:${DB_PASSWORD:?required}@db:5432/${DB_NAME:-tram}?connection_limit=12&pool_timeout=5
+    REDIS_URL: redis://redis:6379
+    JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?required}
+    JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?required}
+    CLIENT_URL: https://localhost:8443
+    API_PUBLIC_URL: https://localhost:8443
+    PROXY_HOPS: "1"
+    SMTP_URL: smtp://mail:1025
+    MAIL_FROM: noreply@example.invalid
+    GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+    GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+    GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+    GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+    CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+    CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+    CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+  depends_on:
+    migrate: {condition: service_completed_successfully}
+    redis: {condition: service_healthy}
+  healthcheck:
+    test: ["CMD","node","-e","fetch('http://localhost:3000/ready').then(r=>process.exit(r.ok?0:1))"]
+    interval: 10s
+    timeout: 5s
+    retries: 6
+  stop_grace_period: 20s
+services:
+  db:
+    <<: *service
+    image: postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
+    environment:
+      POSTGRES_DB: tram
+      POSTGRES_USER: tram
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?required}
+    volumes: [data:/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD","pg_isready","-U","tram","-d","tram"]
+      interval: 5s
+      retries: 15
+  redis:
+    <<: *service
+    image: redis:7-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99
+    command: ["redis-server","--appendonly","yes","--appendfsync","everysec"]
+    volumes: [cache:/data]
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 5s
+      retries: 10
+  mail:
+    <<: *service
+    image: axllent/mailpit:v1.27.8
+    ports: ["127.0.0.1:8025:8025"]
+  migrate:
+    <<: *api
+    restart: "no"
+    depends_on:
+      db: {condition: service_healthy}
+    healthcheck: {disable: true}
+    command: ["./node_modules/.bin/prisma","migrate","deploy"]
+  certificate:
+    <<: *service
+    image: tramspace-api:${RELEASE:-local}
+    pull_policy: never
+    user: root
+    restart: "no"
+    volumes: [cert:/cert]
+    command: ["sh","-ec","test -s /cert/server.crt && openssl x509 -in /cert/server.crt -checkend 86400 -noout || openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj /CN=localhost -addext subjectAltName=DNS:localhost,IP:127.0.0.1 -keyout /cert/server.key -out /cert/server.crt"]
+  api:
+    <<: *api
+    environment:
+      <<: *runtime
+      PROCESS_ROLE: api
+  worker:
+    <<: *api
+    environment:
+      <<: *runtime
+      PROCESS_ROLE: worker
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+      mail: {condition: service_started}
+  web:
+    <<: *service
+    image: tramspace-web:${RELEASE:-local}
+    build: ./frontend
+    volumes: [cert:/etc/nginx/certs:ro]
+    ports: ["127.0.0.1:8443:443"]
+    depends_on:
+      api: {condition: service_healthy}
+      certificate: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD","wget","--no-check-certificate","-qO-","https://127.0.0.1/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+networks:
+  private: {}
+volumes:
+  data: {}
+  cache: {}
+  cert: {}
