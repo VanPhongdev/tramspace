@@ -24,10 +24,15 @@ function Workspace() {
   useEffect(() => () => client.clear(), [client])
   useLayoutEffect(() => {
     const key = location.key
-    const id = requestAnimationFrame(() => scrollTo(0, scrollPositions.get(key) || 0))
+    const target = scrollPositions.get(key) || 0
+    const remember = () => scrollPositions.set(key, window.scrollY)
+    const id = requestAnimationFrame(() => {
+      window.scrollTo(0, target)
+      window.addEventListener('scroll', remember, { passive: true })
+    })
     return () => {
       cancelAnimationFrame(id)
-      scrollPositions.set(key, scrollY)
+      window.removeEventListener('scroll', remember)
     }
   }, [location.key])
   return (
