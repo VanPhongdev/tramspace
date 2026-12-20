@@ -72,20 +72,28 @@ export function includeFor(userId) {
 
 // Keep aggregate work bounded by the selected page, including block-aware counts.
 async function list(viewer, filter, take, skip) {
-  const rows = await prisma.post.findMany(
+  return readPostPage(
+    prisma,
+    viewer,
     windowed({
       where: { AND: [postScope(viewer), filter] },
-      include: { ...includeFor(viewer), _count: false },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take,
       skip,
     }),
   )
+}
+
+export async function readPostPage(db, viewer, args) {
+  const rows = await db.post.findMany({
+    ...args,
+    include: { ...includeFor(viewer), _count: false },
+  })
   if (!rows.length) return []
   const where = { postId: { in: rows.map((row) => row.id) }, user: memberScope(viewer) }
   const [comments, likes] = await Promise.all([
-    prisma.comment.groupBy({ by: ['postId'], where: { ...where, isDeleted: false }, _count: true }),
-    prisma.postLike.groupBy({ by: ['postId'], where, _count: true }),
+    db.comment.groupBy({ by: ['postId'], where: { ...where, isDeleted: false }, _count: true }),
+    db.postLike.groupBy({ by: ['postId'], where, _count: true }),
   ])
   const counts = (items) => new Map(items.map((x) => [x.postId, x._count]))
   const c = counts(comments),

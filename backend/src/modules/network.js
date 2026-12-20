@@ -1,6 +1,6 @@
 import { pages, windowed } from '../pagination.js'
 import { actorFields, memberScope, acceptedBy, postScope, missing } from '../policies/content.js'
-import { includeFor, buildPostResponse } from './posts/posts.service.js'
+import { readPostPage } from './posts/posts.service.js'
 import AppError from '../utils/AppError.js'
 
 const conflict = () => new AppError('Trạng thái không hợp lệ', 409)
@@ -69,7 +69,7 @@ export async function network(tx, { n, id, viewer: u, data: d, req, query: q, ta
       }))
     )
       throw missing()
-    return (await tx.post.findMany(page(scope, { include: includeFor(u) }))).map(buildPostResponse)
+    return readPostPage(tx, u, page(scope))
   }
   if (n >= 107 && n <= 111) {
     const memberGroup = { closed: false, owner: members, members: { some: { userId: u, state: 'ACTIVE' } } }

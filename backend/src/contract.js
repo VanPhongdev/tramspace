@@ -583,10 +583,18 @@ for (const [n, method, path, dto] of routes) {
     },
   }
   op.responses[429].headers = {
-    'Retry-After': { description: 'Remaining wait in seconds, rounded up', schema: { type: 'integer', minimum: 1 } },
-    ...([1, 10, 12].includes(n) ? {
-      'X-Resend-At': { description: 'Present for a delivery cooldown', schema: { type: 'string', format: 'date-time' } },
-    } : {}),
+    'Retry-After': {
+      description: 'Remaining wait in seconds, rounded up',
+      schema: { type: 'integer', minimum: 1 },
+    },
+    ...([1, 10, 12].includes(n)
+      ? {
+          'X-Resend-At': {
+            description: 'Present for a delivery cooldown',
+            schema: { type: 'string', format: 'date-time' },
+          },
+        }
+      : {}),
   }
   if (n === 113)
     op.responses = {

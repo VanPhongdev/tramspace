@@ -252,14 +252,16 @@ test('AC22 AC23 AC28 one pair, two sockets, replay and revocation', async () => 
     const groupPost = data(
       await send(a, 'post', '/posts', { groupId: group.id, audience: 'PRIVATE', text: 'Trail' }).expect(201),
     )
-    const shared = data(await send(b,'post','/posts/'+groupPost.id+'/shares',{audience:'PUBLIC'}).expect(201))
-    await send(a,'get','/shares/'+shared.id).expect(200)
-    await send(c,'get','/shares/'+shared.id).expect(404)
-    await send(b,'post','/posts/'+shared.id+'/shares',{audience:'PUBLIC'}).expect(404)
+    const shared = data(
+      await send(b, 'post', '/posts/' + groupPost.id + '/shares', { audience: 'PUBLIC' }).expect(201),
+    )
+    await send(a, 'get', '/shares/' + shared.id).expect(200)
+    await send(c, 'get', '/shares/' + shared.id).expect(404)
+    await send(b, 'post', '/posts/' + shared.id + '/shares', { audience: 'PUBLIC' }).expect(404)
     await send(a, 'post', path, { resourceRef: groupPost.id }).expect(201)
     await send(a, 'patch', url + '/members/' + b.id, { action: 'REMOVE' }).expect(200)
-    await send(b,'get','/shares/'+shared.id).expect(404)
-    await send(b,'get','/posts/'+groupPost.id).expect(404)
+    await send(b, 'get', '/shares/' + shared.id).expect(404)
+    await send(b, 'get', '/posts/' + groupPost.id).expect(404)
     expect((await get(b, path))[0].unavailable).toBe(true)
     await send(b, 'get', url).expect(404)
     const reference = await publish(a, 'Link')

@@ -5,7 +5,7 @@ import { v2 as cloud } from 'cloudinary'
 import db from '../lib/prisma.js'
 import { windowed } from '../pagination.js'
 import { memberScope, acceptedBy, actorFields, postScope, atomic, missing } from '../policies/content.js'
-import { tags, includeFor, buildPostResponse } from './posts/posts.service.js'
+import { tags, includeFor, buildPostResponse, readPostPage } from './posts/posts.service.js'
 import { attach, detach } from './upload/assets.js'
 import AppError from '../utils/AppError.js'
 
@@ -140,8 +140,11 @@ async function stream(req, res, id, u) {
   }
   const cancel = new AbortController()
   res.once('close', () => cancel.abort())
-  if(res.destroyed)return
-  const remote = await fetch(url, { headers, signal: AbortSignal.any([cancel.signal,AbortSignal.timeout(180000)]) })
+  if (res.destroyed) return
+  const remote = await fetch(url, {
+    headers,
+    signal: AbortSignal.any([cancel.signal, AbortSignal.timeout(180000)]),
+  })
   if (!remote.ok || !remote.body) throw unavailable()
   res
     .status(remote.status)
@@ -224,16 +227,15 @@ export async function visual({ n, id, viewer: u, req, res, data: d, take }) {
       return { ok: true }
     }
     if (n === 84)
-      return (
-        await tx.post.findMany(
-          windowed({
-            where: { ...postScope(u), reel: { state: 'READY' } },
-            orderBy,
-            take,
-            include: includeFor(u),
-          }),
-        )
-      ).map(buildPostResponse)
+      return readPostPage(
+        tx,
+        u,
+        windowed({
+          where: { ...postScope(u), reel: { state: 'READY' } },
+          orderBy,
+          take,
+        }),
+      )
     if (
       d.clipId &&
       !(await tx.clip.count({
