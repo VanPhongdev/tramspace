@@ -1,10 +1,12 @@
+import {attach,detach} from '../upload/assets.js'
+import {enqueue} from '../../outbox.js'
 import AppError from '../../utils/AppError.js'
 import prisma from '../../lib/prisma.js'
 import { actorFields, acceptedBy, memberScope, atomic, authorizePost, missing, postScope } from '../../policies/content.js'
 import { toggleReaction } from '../../policies/reaction.js'
 
 const buildPostResponse = (post) => ({
-  id: post.id,
+  id:post.id,version:post.version,reaction:post.likes?.[0]?.kind??null,assetIds:post.media.filter(m=>m.assetId).sort((a,b)=>a.displayOrder-b.displayOrder).map(m=>m.assetId),
   author: {
     id: post.user?.id,
     username: post.user?.username || null,
@@ -16,10 +18,10 @@ const buildPostResponse = (post) => ({
   location: null,
   visibility: post.visibility || 'PRIVATE',
   content: post.content || '',
-  hasImage: Array.isArray(post.media) && post.media.length > 0,
+  hasImage: Array.isArray(post.media) && post.media.some(m=>m.assetId),
   // Mảng URL tất cả ảnh theo thứ tự displayOrder
   images: Array.isArray(post.media)
-    ? post.media
+    ? post.media.filter(m=>m.assetId)
       .sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0))
       .map((m) => m.imageUrl)
     : [],
@@ -36,8 +38,8 @@ const buildPostResponse = (post) => ({
 function includeFor(userId) {
   const edge = { where: { userId }, select: {userId:true} }
   return {
-    user:{select:actorFields}, media:{select:{imageUrl:true,displayOrder:true}},
-    likes:edge, savedBy:edge,
+    user:{select:actorFields}, media:{select:{assetId:true,imageUrl:true,displayOrder:true}},
+    likes:{...edge,select:{kind:true}}, savedBy:edge,
     _count:{select:{
       comments:{where:{isDeleted:false,user:memberScope(userId)}},
       likes:{where:{user:memberScope(userId)}}
@@ -53,10 +55,10 @@ async function list(viewer, filter, take, skip) {
   return rows.map(buildPostResponse)
 }
 export const getUserPosts = (userId,limit,offset,viewer) => list(viewer,{userId},limit,offset)
-export const getFeed = viewer => list(viewer,{OR:[
+export const getFeed = (viewer,take=12,skip=0) => list(viewer,{OR:[
   {userId:viewer}, {user:acceptedBy(viewer)},
   {user:{followers:{some:{followerId:viewer,suppressed:false}}}}
-]},12,0)
+ ]},take,skip)
 
 export async function getPost(id, viewer) {
   const row = await prisma.post.findFirst({where:{id,...postScope(viewer)},include:includeFor(viewer)})
@@ -72,26 +74,44 @@ export async function getSavedPosts(userId,take,skip) {
   return rows.map(row=>buildPostResponse(row.post))
 }
 
-export const createPost = (userId,{content,visibility='FRIENDS',media=[]}) => atomic(async db=>{
-  if (media.some(x=>!x.cloudinaryPublicId)) throw new AppError('Thiếu mã ảnh',400)
-  const post = await db.post.create({
-    data:{userId,content,visibility,media:{create:media.map((x,displayOrder)=>({...x,displayOrder}))}},
-    include:includeFor(userId)
-  })
-  await db.user.update({where:{id:userId},data:{postsCount:{increment:1}}})
-  return buildPostResponse(post)
-})
 
-export const updatePost = (viewer,id,{content,visibility}) => atomic(async db=>{
-  await authorizePost(db,viewer,id,'edit')
-  return buildPostResponse(await db.post.update({
-    where:{id},data:{content,visibility},include:includeFor(viewer)
-  }))
+async function replace(tx,userId,postId,assetIds){
+ const old=await tx.media.findMany({where:{postId}})
+ if(old.some(m=>!m.assetId))throw new AppError('Ảnh cũ cần đối soát',409)
+ for(const m of old){
+ if(assetIds.includes(m.assetId)){
+ await tx.media.update({where:{id:m.id},data:{displayOrder:assetIds.indexOf(m.assetId)}})
+ }else{
+ await tx.media.delete({where:{id:m.id}})
+ await detach(tx,m.assetId)
+ }
+ }
+ for(const [displayOrder,id] of assetIds.entries()){
+ if(!old.some(m=>m.assetId===id))await tx.media.create({data:{postId,displayOrder,...await attach(tx,userId,id,'POST')}})
+ }
+}
+export const createPost=(userId,{content='',visibility='FRIENDS',assetIds=[]})=>atomic(async db=>{
+ if(!content&&!assetIds.length)throw new AppError('Bài rỗng',422)
+ const {id}=await db.post.create({data:{userId,content,visibility}})
+ await replace(db,userId,id,assetIds)
+ await db.user.update({where:{id:userId},data:{postsCount:{increment:1}}})
+ await enqueue(db,'post.created',id,{id})
+ return buildPostResponse(await db.post.findUniqueOrThrow({where:{id},include:includeFor(userId)}))
 })
-
+export const updatePost=(viewer,id,{content,visibility,assetIds,version})=>atomic(async db=>{
+ await authorizePost(db,viewer,id,'edit')
+ const prior=await db.post.findUniqueOrThrow({where:{id}})
+ if(version!==undefined&&version!==prior.version)throw new AppError('Bài đã thay đổi',409)
+ if(assetIds)await replace(db,viewer,id,assetIds)
+ if(!(content??prior.content)?.trim()&&!await db.media.count({where:{postId:id,assetId:{not:null}}}))throw new AppError('Bài rỗng',422)
+ return buildPostResponse(await db.post.update({where:{id},data:{content,visibility,version:{increment:1}},include:includeFor(viewer)}))
+})
 export const deletePost = (viewer,id) => atomic(async db=>{
   await authorizePost(db,viewer,id,'delete')
-  // Keep all references until provider ownership can be verified in M2.
+  for(const row of await db.media.findMany({where:{postId:id,assetId:{not:null}}})){
+ await db.media.delete({where:{id:row.id}})
+ await detach(db,row.assetId)
+ }
   await db.post.update({where:{id},data:{isDeleted:true,deletedAt:new Date()}})
   const postsCount = await db.post.count({where:{userId:viewer,isDeleted:false}})
   await db.user.update({where:{id:viewer},data:{postsCount}})
@@ -103,10 +123,15 @@ export const toggleLike = (userId,postId,kind) => atomic(async db=>{
   return toggleReaction(db,'post',postId,userId,kind)
 })
 
-export const toggleSavePost = (userId,postId) => atomic(async db=>{
+export const toggleSavePost = (userId,postId,desired) => atomic(async db=>{
   await authorizePost(db,userId,postId,'save')
   const data={userId,postId}
-  const removed = await db.savedPost.deleteMany({where:data})
+  if(desired!==undefined){
+ if(desired)await db.savedPost.createMany({data:[data],skipDuplicates:true})
+ else await db.savedPost.deleteMany({where:data})
+ return {saved:desired}
+ }
+ const removed = await db.savedPost.deleteMany({where:data})
   if (!removed.count) await db.savedPost.create({data})
   return {saved:!removed.count}
 })

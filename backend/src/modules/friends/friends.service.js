@@ -1,3 +1,4 @@
+import {enqueue} from '../../outbox.js'
 import prisma from '../../lib/prisma.js'
 import AppError from '../../utils/AppError.js'
 import { acceptedBy, actorFields, memberScope, missing } from '../../policies/content.js'
@@ -26,7 +27,7 @@ export const sendFriendRequest = (a,b) => pair(a,b,async db=>{
   const active = await db.friendRequest.findFirst({where:{OR:directions(a,b),status:{in:['ACCEPTED','PENDING']}}})
   if (active?.senderId===a && active.status==='PENDING') return
   if (active) throw new AppError('Đã có quan hệ hoặc lời mời',409)
-  await db.friendRequest.create({data:{senderId:a,receiverId:b,status:'PENDING'}})
+  const row=await db.friendRequest.create({data:{senderId:a,receiverId:b,status:'PENDING'}});await enqueue(db,'friend.requested',row.id,{id:row.id})
 })
 
 export const cancelFriendRequest = (a,b) => pair(a,b,db=>

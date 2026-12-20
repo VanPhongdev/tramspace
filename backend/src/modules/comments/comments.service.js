@@ -1,3 +1,4 @@
+import {enqueue} from '../../outbox.js'
 import { actorFields, memberScope, missing, authorizePost, atomic } from '../../policies/content.js'
 import { toggleReaction } from '../../policies/reaction.js'
 import AppError from '../../utils/AppError.js';
@@ -51,7 +52,7 @@ const buildCommentResponse = (comment) => {
     createdAt: comment.createdAt,
     time: formatRelativeTime(comment.createdAt),
     likeCount: comment._count.likes,
-    liked: Array.isArray(comment.likes) && comment.likes.length > 0,
+    reaction:comment.likes?.[0]?.kind??null,liked: Array.isArray(comment.likes) && comment.likes.length > 0,
     replyCount: comment._count.replies,
     isDeleted: false,
     author: {
@@ -72,7 +73,7 @@ const buildCommentResponse = (comment) => {
 const visible = viewer => ({isDeleted:false,user:memberScope(viewer)})
 const projection = viewer => ({
   user: {select:actorFields},
-  likes:{where:{userId:viewer},select:{userId:true}},
+  likes:{where:{userId:viewer},select:{kind:true}},
   _count:{select:{
     replies:{where:visible(viewer)},
     likes:{where:{user:memberScope(viewer)}}
@@ -99,7 +100,7 @@ function thread(db,viewer,postId,parentCommentId,take,skip) {
       blocks:{where:{targetId:viewer},select:{actorId:true}},
       blockedBy:{where:{actorId:viewer},select:{targetId:true}}
     }}},
-    take,skip,orderBy:{createdAt:parentCommentId?'asc':'desc'}
+    take,skip,orderBy:[{createdAt:'desc'},{id:'desc'}]
   }).then(rows=>rows.map(row=>{
     if(row.user.blocks.length || row.user.blockedBy.length || row.user.status!=='ACTIVE')
       return buildCommentResponse({...row,isDeleted:true})
@@ -132,6 +133,7 @@ async function insert(db,userId,postId,content,parentCommentId=null) {
   const row = await db.comment.create({
     data:{userId,postId,parentCommentId,content:content.trim()},include:projection(userId)
   })
+  await enqueue(db,"comment.created",row.id,{id:row.id,postId})
   await recount(db,postId,parentCommentId)
   return buildCommentResponse(row)
 }

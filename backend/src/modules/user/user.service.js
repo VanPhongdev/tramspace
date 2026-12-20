@@ -1,3 +1,5 @@
+import {atomic} from '../../policies/content.js'
+import {attach,detach} from '../upload/assets.js'
 import { actorFields, memberScope } from '../../policies/content.js'
 export { followUser, unfollowUser } from '../friends/friends.service.js'
 import AppError from '../../utils/AppError.js';
@@ -7,7 +9,7 @@ import prisma from '../../lib/prisma.js'
 // Private fields are restricted to the authenticated owner.
 const USER_SELECT = {
   id: true,
-  email: true,
+  email: true, version:true, links:true,linksPublic:true,friendsCount:true,
   friendListVisibility: true,
   presenceEnabled: true,
   username: true,
@@ -44,14 +46,14 @@ export const getUserById = async (userId) => {
 // GET /api/users/:handle — tìm theo UUID hoặc username
 export const getProfileByHandle = async (handle, requesterId = null) => {
   const isUuid = UUID_REGEX.test(handle)
-  const user = await prisma.user.findUnique({
-    where: { ...(isUuid ? { id: handle } : { username: handle }), ...memberScope(requesterId) },
-    select: { ...actorFields, bio: true, coverUrl: true }
+  const user = await prisma.user.findFirst({
+    where: { ...(isUuid ? { id: handle } : { username:{equals:handle,mode:'insensitive'} }), ...memberScope(requesterId) },
+    select: { ...actorFields, bio: true, coverUrl: true,links:true,linksPublic:true }
   })
   if (!user) throw new AppError('Không tìm thấy user', 404)
 
   if (user.id === requesterId) return getUserById(requesterId)
-  let friendshipStatus = 'NONE'
+  if(!user.linksPublic)delete user.links; delete user.linksPublic;let friendshipStatus = 'NONE'
   let isFollowing = false
 
   if (requesterId && requesterId !== user.id) {
@@ -82,59 +84,21 @@ export const getProfileByHandle = async (handle, requesterId = null) => {
   return { ...user, friendshipStatus, isFollowing }
 }
 
-export const updateProfile = async (userId, data) => {
-  return prisma.user.update({
-    where: { id: userId },
-    data,
-    select: USER_SELECT
-  })
-}
 
-// PATCH /api/users/me/username — đặt/đổi username, giới hạn 1 lần/tuần
-export const updateUsername = async (userId, newUsername) => {
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { usernameUpdatedAt: true }
-  })
-  if (!user) throw new AppError('Không tìm thấy user', 404)
-
-  // Kiểm tra cooldown 7 ngày
-  if (user.usernameUpdatedAt) {
-    const daysSince = (Date.now() - new Date(user.usernameUpdatedAt).getTime()) / (1000 * 60 * 60 * 24)
-    if (daysSince < 7) {
-      const nextAllowed = new Date(user.usernameUpdatedAt)
-      nextAllowed.setDate(nextAllowed.getDate() + 7)
-      throw {
-        status: 429,
-        message: `Bạn chỉ có thể đổi username 1 lần mỗi tuần. Có thể đổi lại vào ${nextAllowed.toLocaleDateString('vi-VN')}.`,
-        nextAllowedAt: nextAllowed.toISOString(),
-      }
-    }
-  }
-
-  // Kiểm tra username đã tồn tại chưa
-  const existing = await prisma.user.findUnique({
-    where: { username: newUsername },
-    select: { id: true }
-  })
-  if (existing && existing.id !== userId) {
-    throw new AppError('Username này đã được sử dụng, vui lòng chọn tên khác.', 409)
-  }
-
-  return prisma.user.update({
-    where: { id: userId },
-    data: {
-      username: newUsername,
-      usernameUpdatedAt: new Date(),
-    },
-    select: USER_SELECT
-  })
-}
-
-export const uploadAvatar = async (userId, imageUrl) => {
-  return updateProfile(userId, { avatarUrl: imageUrl })
-}
-
-export const uploadCover = async (userId, imageUrl) => {
-  return updateProfile(userId, { coverUrl: imageUrl })
-}
+export const updateProfile=(id,input)=>atomic(async tx=>{
+ const {version,username,avatarAssetId,coverAssetId,...data}=input
+ await tx.$queryRaw`SELECT id FROM users WHERE id=${id}::uuid FOR UPDATE`
+ const prior=await tx.user.findUniqueOrThrow({where:{id},select:USER_SELECT})
+ if(version!==undefined&&version!==prior.version)throw new AppError('Hồ sơ đã thay đổi',409)
+ if(username!==undefined&&username!==prior.username?.toLowerCase()){
+ if(prior.usernameUpdatedAt&&Date.now()-prior.usernameUpdatedAt<30*86400000)throw new AppError('Chỉ đổi username sau 30 ngày',409)
+ Object.assign(data,{username,usernameUpdatedAt:new Date()})
+ }
+ for(const [field,asset,purpose] of [['avatarUrl',avatarAssetId,'AVATAR'],['coverUrl',coverAssetId,'COVER']]){
+ if(asset===undefined)continue
+ data[field]=asset?(await attach(tx,id,asset,purpose)).imageUrl:null
+ if(prior[field]?.startsWith('/api/v1/assets/'))await detach(tx,prior[field].split('/')[4])
+ }
+ if(!Object.keys(data).length)return prior
+ return tx.user.update({where:{id},data:{...data,version:{increment:1}},select:USER_SELECT})
+})
