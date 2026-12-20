@@ -39,6 +39,16 @@
   width: 100%;
   object-fit: contain;
 }
+.stage .movie {
+  background: var(--black);
+  border-radius: var(--s12);
+  overflow: hidden;
+  color: var(--white);
+}
+.stage .movie button {
+  color: var(--ink);
+  background: var(--surface);
+}
 .stage video {
   aspect-ratio: 9/16;
 }

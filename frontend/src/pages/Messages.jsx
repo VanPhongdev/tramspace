@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Paperclip, X } from 'lucide-react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
 import { useApp, useList, useAction, request } from '../lib/state'
 import { Status, Title, Avatar, Dialog } from '../components/UI'
@@ -26,7 +27,7 @@ export default function Messages() {
   return (
     <div className={'mailbox ' + (id ? 'open' : '')}>
       <section className="card pad">
-        <Title>Tin nhắn|Messages</Title>
+        {id ? <h2>{t('Tin nhắn|Messages')}</h2> : <Title>Tin nhắn|Messages</Title>}
         <input
           type="search"
           aria-label={t('Tìm hội thoại|Search conversations')}
@@ -137,7 +138,7 @@ function Chat({ id, active }) {
     <section className="card pad thread">
       <div className="row">
         <Link to="/messages">{t('Quay lại|Back')}</Link>
-        <strong>{active && label(active.peer)}</strong>
+        <h1>{active ? label(active.peer) : t('Hội thoại|Conversation')}</h1>
       </div>
       <div className="timeline" aria-live="polite">
         {!q.error &&
@@ -164,6 +165,7 @@ function Chat({ id, active }) {
         />
       )}
       <button
+        className="attach-post"
         disabled={send.isPending}
         onClick={() => {
           if (post) {
@@ -172,6 +174,7 @@ function Chat({ id, active }) {
           } else show(true)
         }}
       >
+        {post ? <X size={18} aria-hidden="true" /> : <Paperclip size={18} aria-hidden="true" />}
         {post ? t('Gỡ bài của |Remove post by ') + label(post.author) : t('Đính kèm bài viết|Attach post')}
       </button>
       <form
@@ -182,6 +185,7 @@ function Chat({ id, active }) {
       >
         <textarea
           aria-label={t('Tin nhắn|Message')}
+          placeholder={t('Viết tin nhắn…|Write a message…')}
           value={text}
           onChange={(e) => {
             set(e.target.value)

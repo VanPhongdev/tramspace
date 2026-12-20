@@ -18,8 +18,31 @@
 }
 .mailbox .thread {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(90px, 1fr) auto auto;
   height: calc(100dvh - 165px);
+}
+.mailbox .attach-post {
+  width: fit-content;
+  max-width: 100%;
+  color: var(--primary);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s8);
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+.mailbox .thread > .row {
+  border-bottom: 1px solid var(--line);
+}
+.timeline a {
+  display: block;
+  color: var(--link);
+  font-weight: 600;
+}
+.timeline small {
+  display: block;
+  margin-top: var(--s4);
+  color: var(--muted);
 }
 .timeline {
   overflow: auto;
@@ -34,6 +57,7 @@
 }
 .timeline > .soft {
   align-self: flex-end;
+  background: var(--selected);
   border-radius: 12px;
 }
 @media (min-width: 1024px) {
@@ -64,4 +88,9 @@ article a.discovery-item {
   height: 48px;
   flex: 1;
   min-width: 0;
+}
+
+.mailbox .thread h1 {
+  font-size: 18px;
+  margin: 0;
 }

@@ -1,3 +1,4 @@
+import { Users, Newspaper, Flag } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -76,17 +77,66 @@ export default function Operations() {
   )
 }
 function Metrics() {
-  const { t } = useApp(),
-    q = useQuery(resource('admin/metrics'))
-  if (q.error || !q.data) return <Status q={q} />
+  const { t, lang } = useApp()
+  const [range, select] = useState({ days: 0, query: '' })
+  const q = useQuery(resource('admin/metrics' + range.query))
+  const figures = { active: Users, posts: Newspaper, reports: Flag }
+  function choose(days, now) {
+    select({
+      days,
+      query: days
+        ? '?' +
+          new URLSearchParams({
+            from: new Date(now - days * 86400000).toISOString(),
+            to: new Date(now).toISOString(),
+          })
+        : '',
+    })
+  }
   return (
     <section className="card pad">
-      {Object.entries(metrics).map(([key, label]) => (
-        <p key={key}>
-          {t(label)} · <strong>{q.data[key] ?? '< 5'}</strong>
-        </p>
-      ))}
-      <small>{t('Ẩn số chính xác dưới 5.|Exact counts below five are hidden.')}</small>
+      <h2>{t('Tổng quan hoạt động|Activity overview')}</h2>
+      <div className="row wrap" role="group" aria-label={t('Thời điểm tạo|Creation period')}>
+        {[
+          [0, 'Tất cả|All time'],
+          [7, '7 ngày qua|Last 7 days'],
+          [30, '30 ngày qua|Last 30 days'],
+        ].map(([days, label]) => (
+          <button
+            key={days}
+            aria-pressed={range.days === days}
+            className={range.days === days ? 'primary' : 'soft'}
+            onClick={() => choose(days, Date.now())}
+          >
+            {t(label)}
+          </button>
+        ))}
+      </div>
+      {!q.data || q.error ? (
+        <Status q={q} />
+      ) : (
+        <dl className="metric-grid">
+          {Object.entries(metrics).map(([key, label]) => {
+            const Glyph = figures[key]
+            return (
+              <div key={key}>
+                <dt>
+                  <Glyph aria-hidden="true" size={20} />
+                  {t(label)}
+                </dt>
+                <dd>
+                  <strong>{q.data[key]?.toLocaleString(lang) || '< 5'}</strong>
+                </dd>
+              </div>
+            )
+          })}
+        </dl>
+      )}
+      <small>
+        {t(
+          'Lọc theo ngày tạo, tính theo trạng thái hiện tại. Ẩn số chính xác dưới 5.|Filtered by creation date and current status. Exact counts below five are hidden.',
+        )}
+      </small>
     </section>
   )
 }

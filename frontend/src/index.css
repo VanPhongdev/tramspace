@@ -930,3 +930,26 @@ header .bell-container {
   width: auto;
   margin-right: 0;
 }
+
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 154px), 1fr));
+  gap: var(--s16);
+  margin-block: var(--s20);
+}
+.metric-grid dt {
+  display: flex;
+  align-items: center;
+  gap: var(--s8);
+  color: var(--muted);
+  font-size: 14px;
+}
+.metric-grid svg {
+  color: var(--primary);
+  flex: none;
+}
+.metric-grid dd {
+  margin: var(--s8) 0 0;
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+}
