@@ -24,7 +24,7 @@ const start = async () => {
     await prisma.$connect()
     statuses.prisma = true
   } catch (err) {
-    console.error('dependency_startup_failed') connection error:', err.message || err)
+    console.error('database_unavailable')
   }
 
   // Check Redis
@@ -33,15 +33,16 @@ const start = async () => {
     const pong = await redis.ping()
     statuses.redis = pong === 'PONG' || pong === 'pong'
   } catch (err) {
-    console.error('dependency_startup_failed')
+    console.error('redis_unavailable')
   }
 
   // Check Cloudinary
   try {
+    if (!process.env.CLOUDINARY_API_SECRET) throw new Error('Media not configured')
     const ping = await cloudinary.api.ping()
     statuses.cloudinary = !!ping
   } catch (err) {
-    console.error('dependency_startup_failed')
+    console.error('media_unavailable')
   }
 
   const statusLines = []

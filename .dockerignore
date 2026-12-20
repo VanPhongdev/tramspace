@@ -1,0 +1,10 @@
+reports/
+.git/
+**/.env*
+**/node_modules/
+**/dist/
+**/*.zip
+**/*.log
+**/*.dump
+**/*.sql
+!backend/prisma/migrations/**/migration.sql
