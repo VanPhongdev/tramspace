@@ -1,37 +1,25 @@
-import rateLimit from 'express-rate-limit';
-import { RedisStore } from 'rate-limit-redis';
-import redis from '../lib/redis.js';
-
-const namespace = process.env.NODE_ENV === 'test' ? process.env.TEST_LIMIT_NAMESPACE + ':' : ''
-
-// Limiter for general API endpoints
-export const globalLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 300, // Limit each IP to 300 requests per window
-  standardHeaders: true,
-  legacyHeaders: false,
-  store: new RedisStore({
-    sendCommand: (...args) => redis.sendCommand(args),
-    prefix: namespace + 'rl:global:', // Unique prefix
-  }),
-  message: {
-    success: false,
-    message: 'Bạn đã thao tác quá nhanh. Vui lòng thử lại sau vài phút.'
+import redis from '../lib/redis.js'
+import { createHash } from 'node:crypto'
+import AppError from '../utils/AppError.js'
+export async function quota(req, res, group, identity, max) {
+  const key =
+    (process.env.NODE_ENV === 'test' ? process.env.TEST_LIMIT_NAMESPACE + ':' : '') +
+    'rl:' +
+    group +
+    ':' +
+    createHash('sha256').update(identity).digest('hex')
+  if (!redis.isReady) throw new AppError('Redis', 503)
+  let count
+  try {
+    count = await redis.eval(
+      "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],900) end; return n",
+      { keys: [key] },
+    )
+  } catch {
+    throw new AppError('Redis', 503)
   }
-});
-
-// Stricter limiter for Authentication endpoints (Login, Register)
-export const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 10, // Limit each IP to 10 login/register requests per window
-  standardHeaders: true,
-  legacyHeaders: false,
-  store: new RedisStore({
-    sendCommand: (...args) => redis.sendCommand(args),
-    prefix: namespace + 'rl:auth:', // Unique prefix
-  }),
-  message: {
-    success: false,
-    message: 'Bạn đã thử đăng nhập/đăng ký sai quá nhiều lần. Vui lòng thử lại sau 15 phút.'
+  if (count > max) {
+    res.set('Retry-After', '900')
+    throw new AppError('Vui lòng thử lại sau', 429)
   }
-});
+}

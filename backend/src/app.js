@@ -1,63 +1,136 @@
-import express from 'express';
-import cors from 'cors';
-import helmet from 'helmet';
-import morgan from 'morgan';
-import cookieParser from 'cookie-parser';
+import swagger from 'swagger-ui-express'
+import express from 'express'
+import cookieParser from 'cookie-parser'
+import cors from 'cors'
+import helmet from 'helmet'
+import { z } from 'zod'
+import { randomUUID } from 'node:crypto'
+import { origin } from './modules/auth/auth.service.js'
+import { errorHandler } from './middlewares/error.middleware.js'
+import { authenticate, imageCookie } from './middlewares/auth.middleware.js'
+import { quota } from './middlewares/rateLimit.middleware.js'
+import db from './lib/prisma.js'
+import redis from './lib/redis.js'
+import routes from './routes.js'
+import { action } from './actions.js'
+import { query, body, lists, publicIds, keyed, success, spec } from './contract.js'
+import { receipts } from './receipts.js'
+import { page, pages } from './pagination.js'
+import { dto } from './dto.js'
+import AppError from './utils/AppError.js'
+import { missing } from './policies/content.js'
 
-import authRoutes from './modules/auth/auth.routes.js';
-import userRoutes from './modules/user/user.routes.js';
-import homeRoutes from './modules/home/home.routes.js';
-import postsRoutes from './modules/posts/posts.routes.js';
-import commentsRoutes from './modules/comments/comments.routes.js';
-import friendsRoutes from './modules/friends/friends.routes.js';
-import uploadRoutes from './modules/upload/upload.routes.js';
-import { errorHandler } from './middlewares/error.middleware.js';
-import { globalLimiter } from './middlewares/rateLimit.middleware.js';
+const app = express()
+app.use(helmet(), cors({ origin: origin || false, credentials: true }), cookieParser())
+app.use((req, res, next) => {
+  req.requestId = randomUUID()
+  res.set({ 'X-Request-Id': req.requestId, 'Cache-Control': 'no-store' })
+  const timer = setTimeout(() => {
+    if (!res.headersSent) errorHandler(new AppError('Deadline', 503), req, res, next)
+  }, 15000)
+  res.on('close', () => clearTimeout(timer))
+  next()
+})
+app.get('/health', (_, res) => res.json({ status: 'ok' }))
+app.get('/ready', async (_, res) => {
+  const ok =
+    !app.locals.draining &&
+    redis.isReady &&
+    (await Promise.race([
+      Promise.all([db.$queryRaw`SELECT 1 FROM "Session" LIMIT 1`, redis.ping()])
+        .then(([, p]) => p === 'PONG')
+        .catch(() => false),
+      new Promise((resolve) => setTimeout(() => resolve(false), 1200)),
+    ]))
+  res.status(ok ? 200 : 503).json({ ready: ok })
+})
+if (process.env.NODE_ENV === 'development') app.use('/docs', swagger.serve, swagger.setup(spec))
+app.get('/api/v1/openapi.json', (_, res) => res.json(spec))
+app.use(
+  '/api',
+  async (req, res, next) => {
+    await quota(req, res, 'global', req.ip, 300)
+    next()
+  },
+  express.json({ limit: '96kb' }),
+)
 
-const app = express();
-
-app.use(helmet());
-
-const corsOptions = {
-  credentials: true,
-};
-
-// Development: allow any localhost port
-if (process.env.NODE_ENV !== 'production') {
-  corsOptions.origin = (origin, callback) => {
-    if (!origin || /^http:\/\/localhost(:\d+)?$/.test(origin)) {
-      callback(null, true);
-    } else {
-      callback(new Error('CORS not allowed'));
-    }
-  };
-} else {
-  corsOptions.origin = process.env.CLIENT_URL;
+for (const [n, method, path, tag] of routes) {
+  const legacy = /^E\d/.test(tag)
+  const input = body(n, legacy),
+    params = query(n, legacy)
+  const guard = (req, res, next) =>
+    publicIds.includes(n) || (n === 4 && !req.headers.authorization)
+      ? next()
+      : n === 26 && !req.headers.authorization
+        ? imageCookie(req, res, next)
+        : authenticate(req, res, next)
+  app[method.toLowerCase()](
+    path,
+    guard,
+    ...(n === 24 ? [express.raw({ type: 'application/octet-stream', limit: '8mb' })] : []),
+    async (req, res) => {
+      const viewer = req.user?.userId
+      const auth = [1, 2, 10, 11, 12, 13].includes(n)
+      if (auth) await quota(req, res, 'auth', req.ip, 10)
+      if (viewer) await quota(req, res, 'user', viewer, 300)
+      const id = req.params.id ?? req.params.postId ?? req.params.commentId ?? req.params.userId
+      if (id && !(legacy && n === 27 && /^[\w.]{3,30}$/.test(id))) z.uuid().parse(id)
+      if (req.params.handle) z.union([z.uuid(), z.string().regex(/^[\w.]{3,30}$/)]).parse(req.params.handle)
+      const q = params.parse(req.query)
+      if (n === 24 && !Buffer.isBuffer(req.body)) throw new AppError('Yêu cầu dữ liệu ảnh', 400)
+      const data = n === 24 ? req.body : input.parse(req.body === undefined ? {} : req.body)
+      if (auth && data.email) await quota(req, res, 'email', data.email, 10)
+      if (data?.dateOfBirth) data.dateOfBirth = new Date(data.dateOfBirth)
+      const limit = Number(q.limit || 20),
+        pg = page(q, viewer, req.path)
+      const paged = !legacy && lists.includes(n)
+      const ctx = {
+        req,
+        res,
+        id,
+        data,
+        viewer,
+        legacy,
+        n,
+        skip: Number(q.offset || 0),
+        take: paged ? limit + 1 : limit,
+      }
+      const run = () => action(n, ctx)
+      let output
+      if (
+        (!legacy && keyed.includes(n)) ||
+        (legacy && [22, 32, 34, 37, 39, 47, 49].includes(n) && req.get('Idempotency-Key'))
+      ) {
+        const header = z.string().min(8).max(128).parse(req.get('Idempotency-Key'))
+        output = await receipts.run({ ...ctx, header }, run)
+      } else output = await (paged ? pages.run(pg, run) : run())
+      if (res.headersSent) return
+      if (n === 26) {
+        res.set({ 'Accept-Ranges': 'bytes', 'Cross-Origin-Resource-Policy': 'same-site' }).type('image/webp')
+        if (!req.get('Range')) return res.send(output)
+        const ranges = req.range(output.length)
+        if (!Array.isArray(ranges) || ranges.type !== 'bytes' || ranges.length !== 1)
+          throw new AppError('Range', 416)
+        const [{ start, end }] = ranges
+        return res
+          .status(206)
+          .set('Content-Range', 'bytes ' + start + '-' + end + '/' + output.length)
+          .send(output.subarray(start, end + 1))
+      }
+      const meta = { requestId: req.requestId }
+      if (paged) {
+        meta.hasMore = output.length > limit
+        output = output.slice(0, limit)
+        meta.nextCursor = meta.hasMore ? pg.next(output.at(-1).id ?? output.at(-1).userId) : null
+      }
+      if (!legacy) output = await dto(n, output, ctx)
+      res.status(success(n, legacy)).json({ success: true, data: output, ...(legacy ? {} : { meta }) })
+    },
+  )
 }
-
-app.use(cors(corsOptions));
-
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true }));
-app.use(cookieParser());
-
-if (process.env.NODE_ENV !== 'production') {
-  app.use(morgan(':method :status :response-time ms'));
-}
-
-app.use('/api', globalLimiter);
-app.use('/api/auth', authRoutes);
-app.use('/api/users', userRoutes);
-app.use('/api/home', homeRoutes);
-app.use('/api/posts', postsRoutes);
-app.use('/api/comments', commentsRoutes);
-app.use('/api/friends', friendsRoutes);
-app.use('/api/upload', uploadRoutes);
-
-app.get('/health', (_, res) => {
-  res.json({ status: 'ok' });
-});
-
-app.use(errorHandler);
-
-export default app;
+app.use(() => {
+  throw missing()
+})
+app.use(errorHandler)
+export default app
