@@ -6,6 +6,7 @@ const uuid = z.uuid(),
     .string()
     .trim()
     .min(2)
+    .normalize()
     .max(50)
     .regex(/^[\p{L}\p{M}]+(?: [\p{L}\p{M}]+)*$/u)
 const username = z
@@ -28,7 +29,7 @@ const birth = z.iso.date().refine((v) => {
 }, 'Ngày sinh không hợp lệ hoặc chưa đủ 13 tuổi')
 const audience = z.enum(['PRIVATE', 'PUBLIC', 'FRIENDS'])
 const kind = z.enum(['LIKE', 'LOVE', 'SUPPORT'])
-const text = z.string().trim().max(5000),
+const text = z.string().trim().normalize().max(5000),
   comment = z.string().trim().min(1).max(2000)
 const version = z.int().positive()
 const assetIds = z
@@ -44,8 +45,8 @@ const image = z.strictObject({
 })
 const schema = z.strictObject
 const patch = (shape) => schema(shape).refine((d) => Object.keys(d).some((k) => k !== 'version'))
-export const lists = [6, 21, 27, 35, 36, 38, 45, 48]
-export const keyed = [22, 23, 37, 39, 49]
+export const lists = [6, 21, 27, 35, 36, 38, 45, 48, 54, 57, 60, 66, 68, 69, 73, 126, 128]
+export const keyed = [22, 23, 37, 39, 49, 42, 67, 72]
 export function body(n, legacy) {
   const ver = legacy ? version.optional() : version
   const post = {
@@ -68,6 +69,7 @@ export function body(n, legacy) {
       .optional(),
     linksPublic: z.boolean().optional(),
     friendListVisibility: audience.optional(),
+    defaultAudience: audience.optional(),
     presenceEnabled: z.boolean().optional(),
     gender: z.int().min(0).max(2).nullable().optional(),
     dateOfBirth: birth.optional(),
@@ -135,6 +137,25 @@ export function body(n, legacy) {
       34: legacy ? toggle : schema({}),
       37: schema(legacy ? { content: comment } : { text: comment }),
       39: schema(legacy ? { content: comment, postId: uuid.optional() } : { text: comment }),
+      41: schema({ text: comment, version }),
+      42: schema({ audience, note: z.string().trim().max(500).optional() }),
+      59: patch({ friendList: audience.optional(), defaultAudience: audience.optional(), version }),
+      62: patch({ locale: z.enum(['vi', 'en']).optional(), notifications: z.boolean().optional(), version }),
+      67: schema({
+        targetType: z.enum(['USER', 'COMMENT', 'POST', 'SHARE']),
+        targetId: uuid,
+        reason: z.enum(['SPAM', 'ABUSE', 'FRAUD', 'OTHER']),
+        note: z.string().trim().max(500).optional(),
+      }),
+      71: schema({ version }),
+      72: schema({
+        action: z.enum(['DISMISS', 'DUPLICATE', 'RESTRICT', 'ESCALATE']),
+        reason: z.string().trim().min(3).max(500),
+        version,
+        assigneeId: uuid.optional(),
+        duplicateId: uuid.optional(),
+      }),
+      75: schema({ throughSeq: z.int().positive() }),
       63: schema({
         currentPassword: z
           .string()
@@ -153,6 +174,13 @@ export function query(n, legacy) {
   return schema(
     lists.includes(n)
       ? {
+          ...{
+            54: { direction: z.enum(['incoming', 'outgoing']), userId: uuid.optional() },
+            57: { direction: z.enum(['followers', 'following']) },
+            60: { q: z.string().trim().min(1).max(100), type: z.enum(['people', 'posts']) },
+            69: { status: z.enum(['OPEN', 'CLAIMED', 'ESCALATED', 'CLOSED']).optional() },
+            73: { after: num.optional() },
+          }[n],
           limit: num.refine((x) => +x >= 1 && +x <= 30).optional(),
           ...(legacy
             ? { offset: num.optional() }
@@ -163,11 +191,15 @@ export function query(n, legacy) {
 }
 export const publicIds = [1, 2, 3, 9, 10, 11, 12, 13]
 export const success = (n, legacy) =>
-  n === 1 || (!legacy && [22, 23, 37, 39, 49].includes(n)) ? 201 : [10, 12].includes(n) ? 202 : 200
+  n === 1 || (!legacy && [22, 23, 37, 39, 49, 42, 67, 72].includes(n))
+    ? 201
+    : [10, 12].includes(n)
+      ? 202
+      : 200
 const json = (s) => z.toJSONSchema(s, { io: 'input', unrepresentable: 'any' })
 export const spec = {
   openapi: '3.1.0',
-  info: { title: 'TramSpace', version: '1.0.0' },
+  info: { title: 'TramSpace', version: '1.1.0' },
   components: {
     securitySchemes: {
       access: { type: 'http', scheme: 'bearer' },
@@ -177,6 +209,15 @@ export const spec = {
   paths: {},
 }
 const fields = {
+  Share: 'id actor sourceId audience note? createdAt',
+  ReportReceipt: 'id state createdAt',
+  Report: 'id state version targetType targetId reason createdAt assigneeId? note? actions?',
+  Decision: 'id action version createdAt',
+  Notification: 'id kind seq actor read createdAt postId? shareId?',
+  Block: 'id name',
+  SearchResult: 'id name? handle? avatarRef? actor? snippet?',
+  Settings: 'locale notifications version canReview',
+  Privacy: 'friendList defaultAudience version',
   AccountState: 'state nextAction challengeId?',
   SessionGrant: 'accessToken expiresAt sessionId self',
   Session: 'id deviceLabel lastActiveAt expiresAt current',
@@ -190,20 +231,51 @@ const fields = {
   Receipt: 'accepted opaqueRequestId nextAction',
   Asset: 'id kind state dimensions version',
   UploadGrant: 'draftId reservations',
-  Request: 'id from to state version',
+  Request: 'id from to state version actor?',
   Relationship: 'userId friendshipState following explicitFollow',
   ReactionSummary: 'byType total mine',
 }
 const typeOf = (k) =>
-  ['ok', 'current', 'verified', 'accepted', 'following', 'explicitFollow'].includes(k)
+  [
+    'read',
+    'notifications',
+    'canReview',
+    'ok',
+    'current',
+    'verified',
+    'accepted',
+    'following',
+    'explicitFollow',
+  ].includes(k)
     ? 'boolean'
-    : ['profile', 'settings', 'author', 'counts', 'viewerState', 'dimensions', 'byType', 'self'].includes(k)
+    : [
+          'actor',
+          'profile',
+          'settings',
+          'author',
+          'counts',
+          'viewerState',
+          'dimensions',
+          'byType',
+          'self',
+        ].includes(k)
       ? 'object'
-      : ['links', 'assets', 'reservations'].includes(k)
+      : ['links', 'assets', 'reservations', 'actions'].includes(k)
         ? 'array'
-        : ['total', 'version', 'replyCount'].includes(k)
+        : ['seq', 'total', 'version', 'replyCount'].includes(k)
           ? 'integer'
-          : ['handle', 'avatarRef', 'coverRef', 'parentId', 'bio', 'mine'].includes(k)
+          : [
+                'postId',
+                'shareId',
+                'assigneeId',
+                'note',
+                'handle',
+                'avatarRef',
+                'coverRef',
+                'parentId',
+                'bio',
+                'mine',
+              ].includes(k)
             ? ['string', 'null']
             : 'string'
 spec.components.schemas = Object.fromEntries(
@@ -234,7 +306,12 @@ for (const [n, method, path, dto] of routes) {
     schema: { type: 'string', ...(name === 'handle' ? {} : { format: 'uuid' }) },
   }))
   for (const [name, schema] of Object.entries(json(query(n, false)).properties))
-    params.push({ name, in: 'query', schema })
+    params.push({
+      name,
+      in: 'query',
+      required: json(query(n, false)).required?.includes(name) ?? false,
+      schema,
+    })
   for (const name of keyed.includes(n)
     ? ['Idempotency-Key']
     : [2, 3].includes(n)
@@ -244,10 +321,43 @@ for (const [n, method, path, dto] of routes) {
   const input = json(body(n, false))
   const ref = { $ref: '#/components/schemas/' + dto.replace('[]', '') }
   const op = {
+    description: {
+      41: 'Author with source access and current version',
+      42: 'Readable source. Audience intersects source on every read',
+      43: 'Share owner',
+      44: 'Source and share audiences',
+      54: 'Own pending requests',
+      57: 'Own edges',
+      58: 'Own privacy',
+      59: 'Owner with matching version',
+      60: 'Active viewer, policy before pagination',
+      61: 'Own preferences and current reviewer eligibility',
+      62: 'Owner with matching version',
+      66: 'Own blocks only',
+      67: 'Visible target, no self reporting',
+      68: 'Reporter only',
+      69: 'Active CORE reviewer, excluding involved parties',
+      70: 'Eligible reviewer, no elevation of source access',
+      71: 'Eligible reviewer and version, exclusive claim',
+      72: 'Assigned reviewer only, active grant and version',
+      73: 'Recipient only. meta.unread after current policy checks',
+      74: 'Visible notification, recipient only',
+      75: 'Visible notifications for recipient up to sequence',
+      126: 'Current share and source access',
+      127: 'Own bookmark only, independent of source access',
+      128: 'Visible comment and source',
+      129: 'Remove own inaccessible bookmarks only',
+    }[n],
     operationId: 'V' + String(n).padStart(3, '0'),
     parameters: params,
     security: n === 3 ? [{ refresh: [] }] : publicIds.includes(n) ? [] : [{ access: [] }],
     responses: {
+      ...Object.fromEntries(
+        [400, 401, 403, 404, 409, 422, 429, 503].map((code) => [
+          code,
+          { description: 'Structured error · ' + code },
+        ]),
+      ),
       [success(n, false)]: {
         description: dto,
         content:

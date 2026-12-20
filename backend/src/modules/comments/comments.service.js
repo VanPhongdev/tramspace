@@ -52,6 +52,7 @@ const buildCommentResponse = (comment) => {
     id: comment.id,
     postId: comment.postId,
     parentId: comment.parentCommentId,
+    version: comment.version,
     content: comment.content,
     createdAt: comment.createdAt,
     time: formatRelativeTime(comment.createdAt),

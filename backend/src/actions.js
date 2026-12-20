@@ -1,3 +1,4 @@
+import { core } from './modules/core.js'
 import { windowed } from './pagination.js'
 import db from './lib/prisma.js'
 import * as auth from './modules/auth/auth.service.js'
@@ -10,7 +11,8 @@ import { getHomeData } from './modules/home/home.service.js'
 import { live } from './middlewares/auth.middleware.js'
 import { missing, memberScope, authorizePost, atomic } from './policies/content.js'
 
-export async function action(n, { req, res, data: d, id, legacy, take, skip, viewer: u }) {
+export async function action(n, ctx) {
+  const { req, res, data: d, id, legacy, take, skip, viewer: u } = ctx
   const p = {
     content: d.text ?? d.content,
     visibility: d.audience ?? d.visibility,
@@ -179,6 +181,6 @@ export async function action(n, { req, res, data: d, id, legacy, take, skip, vie
     case 65:
       return friends.unblockUser(u, id)
     default:
-      throw missing()
+      return core(n, ctx)
   }
 }

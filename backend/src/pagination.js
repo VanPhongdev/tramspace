@@ -3,7 +3,17 @@ import { mac } from './utils/jwt.js'
 import AppError from './utils/AppError.js'
 export const pages = new AsyncLocalStorage()
 export function page(q, viewer, path) {
-  const prefix = JSON.stringify([viewer, path, q.sort || 'newest'])
+  const prefix = JSON.stringify([
+    viewer,
+    path,
+    q.sort || 'newest',
+    q.type,
+    q.q,
+    q.status,
+    q.direction,
+    q.userId,
+    q.after,
+  ])
   let snapshot = Date.now(),
     last
   if (q.cursor) {

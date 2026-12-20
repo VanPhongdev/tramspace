@@ -54,7 +54,7 @@ export default function CreatePost({ initial = {}, post, close }) {
     [items, update] = useState(
       initial.items ?? post?.images.map((url, i) => ({ url, id: post.assetIds[i] })) ?? [],
     ),
-    [audience, pick] = useState(initial.audience ?? post?.visibility ?? 'FRIENDS')
+    [audience, pick] = useState(initial.audience ?? post?.visibility ?? user.defaultAudience ?? 'FRIENDS')
   const [warning, warn] = useState(false),
     [error, fail] = useState(),
     [progress, show] = useState(0),

@@ -31,6 +31,7 @@ export async function deliver(event, transport) {
     if (c && !c.usedAt && c.expiresAt > new Date() && ['PENDING_EMAIL', 'ACTIVE'].includes(c.user.status)) {
       if (!transport && !process.env.SMTP_URL) throw Error('mail_unavailable')
       const reset = c.purpose === 'RESET'
+      const secret = open(payload.box)
       await (transport || nodemailer.createTransport(process.env.SMTP_URL)).sendMail({
         from: process.env.MAIL_FROM || 'TramSpace <noreply@example.invalid>',
         to: c.user.email,
@@ -39,13 +40,26 @@ export async function deliver(event, transport) {
         text:
           (reset ? 'Mã đặt lại mật khẩu (15 phút)' : 'Mã xác minh (10 phút) ' + c.id) +
           '\n' +
-          open(payload.box),
+          secret +
+          (reset ? '\n' + new URL('/reset#' + secret, process.env.CLIENT_URL).href : ''),
       })
     }
   } else if (topic === 'asset.cleanup') {
     const { cleanup } = await import('./modules/upload/assets.js')
     await cleanup(payload.id)
-  } else if (!['post.created', 'comment.created', 'friend.requested'].includes(topic)) throw Error('topic')
+  } else if (
+    [
+      'comment.created',
+      'friend.requested',
+      'friend.accepted',
+      'reaction.created',
+      'follow.created',
+      'share.created',
+    ].includes(topic)
+  ) {
+    const { consume } = await import('./modules/notifications.js')
+    await consume(event)
+  } else if (topic !== 'post.created') throw Error('topic')
   // Durable handoff. Notification consumers are separate from this inbox.
   await db.inbox.upsert({ where: { eventId: id }, create: { eventId: id, topic }, update: {} })
 }

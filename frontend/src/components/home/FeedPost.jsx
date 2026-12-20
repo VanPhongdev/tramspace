@@ -19,7 +19,7 @@ import {
 } from 'lucide-react'
 import { Person, Icon, Dialog, Menu, Confirm, Status, Failure } from '../UI'
 import { request, useAction, useApp, patchEntity, useList, denied, useGuard } from '../../lib/state'
-import CreatePost from './CreatePost'
+import CreatePost, { Audience } from './CreatePost'
 const reactions = {
   LIKE: [copy.like, ThumbsUp],
   LOVE: [copy.love, Heart],
@@ -82,13 +82,13 @@ function Reaction({ item, comment = false }) {
     </div>
   )
 }
-function People({ id }) {
-  const q = useList('posts/' + id + '/reactions'),
+function People({ id, comment }) {
+  const q = useList((comment ? 'comments/' : 'posts/') + id + '/reactions'),
     { t } = useApp()
   return (
     <>
       {q.items.map((x) => (
-        <Person user={x} key={x.userId}>
+        <Person user={x} key={x.userId || x.id}>
           {t(reactions[x.kind][0])}
         </Person>
       ))}
@@ -242,6 +242,12 @@ function Comment({ item, postId, nested }) {
   const { t, user } = useApp(),
     [replies, expand] = useState(false),
     [confirm, ask] = useState(false)
+  const [editing, edit] = useState(false),
+    [actors, show] = useState(false)
+  const update = useAction(
+    (text) => request('comments/' + item.id, 'PATCH', { text, version: item.version }),
+    () => edit(false),
+  )
   const remove = useAction(() => request('comments/' + item.id, 'DELETE'))
   return (
     <section className="comment">
@@ -251,23 +257,68 @@ function Comment({ item, postId, nested }) {
         <>
           <div className="row between">
             <Person user={item.author} />
+            {item.author.id !== user.id && (
+              <Link to={'/report/COMMENT/' + item.id}>{t('Báo cáo|Report')}</Link>
+            )}
             {item.author.id === user.id && (
               <Menu label={copy.commentOptions} trigger={<Ellipsis />}>
                 {(close) => (
-                  <button
-                    onClick={() => {
-                      close()
-                      ask(true)
-                    }}
-                  >
-                    {t(copy.delete)}
-                  </button>
+                  <>
+                    <button
+                      onClick={() => {
+                        close()
+                        edit(true)
+                      }}
+                    >
+                      {t('Sửa bình luận|Edit comment')}
+                    </button>
+                    <button
+                      onClick={() => {
+                        close()
+                        ask(true)
+                      }}
+                    >
+                      {t(copy.delete)}
+                    </button>
+                  </>
                 )}
               </Menu>
             )}
           </div>
-          <p>{item.content}</p>
-          <Reaction item={item} comment />
+          {editing ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                update.mutate(e.currentTarget.elements.content.value)
+              }}
+            >
+              <textarea
+                aria-label={t(copy.comment)}
+                name="content"
+                defaultValue={item.content}
+                required
+                maxLength={2000}
+              />
+              <Failure error={update.error} />
+              <button disabled={update.isPending} className="primary">
+                {t(copy.saveChanges)}
+              </button>
+              <button type="button" onClick={() => edit(false)}>
+                {t(copy.cancel)}
+              </button>
+            </form>
+          ) : (
+            <p>{item.content}</p>
+          )}
+          <div className="row wrap">
+            <Reaction item={item} comment />
+            {!!item.likeCount && <button onClick={() => show(true)}>{t(copy.reactions)}</button>}
+          </div>
+          {actors && (
+            <Dialog close={() => show(false)} title={copy.reactionsAlt}>
+              <People id={item.id} comment />
+            </Dialog>
+          )}
         </>
       )}
       {!nested && (!item.isDeleted || item.replyCount > 0) && (
@@ -345,6 +396,11 @@ export default function FeedPost({ post, detail = false }) {
                 <Link onClick={hide} to={'/posts/' + post.id}>
                   {t(copy.viewPost)}
                 </Link>
+                {!post.viewerState.canEdit && (
+                  <Link onClick={hide} to={'/report/POST/' + post.id}>
+                    {t('Báo cáo|Report')}
+                  </Link>
+                )}
                 {post.viewerState.canEdit && (
                   <button
                     onClick={() => {
@@ -384,6 +440,7 @@ export default function FeedPost({ post, detail = false }) {
         </div>
         <div className="row actions">
           <Reaction item={post} />
+          <button onClick={() => set('share')}>{t('Chia sẻ|Share')}</button>
           <button aria-expanded={open} onClick={() => expand(!open)}>
             <MessageCircle />
             {t(open ? copy.collapse : copy.comment)}
@@ -396,9 +453,69 @@ export default function FeedPost({ post, detail = false }) {
           <People id={post.id} />
         </Dialog>
       )}
+      {view === 'share' && <Share post={post} close={close} />}
       {view === 'edit' && <CreatePost post={post} close={close} />}
       {view === 'delete' && <Confirm title={copy.deleteThisPost} close={close} run={() => remove.mutate()} />}
       <Failure error={remove.error || save.error} />
     </article>
+  )
+}
+
+function Share({ post, close }) {
+  const { t, user, notify } = useApp(),
+    navigate = useNavigate(),
+    [audience, set] = useState(user.defaultAudience || 'FRIENDS'),
+    key = useRef()
+  const send = useAction(
+    (note) => {
+      const body = { audience, note }
+      if (key.current?.body !== JSON.stringify(body))
+        key.current = { body: JSON.stringify(body), id: crypto.randomUUID() }
+      return request('posts/' + post.id + '/shares', 'POST', body, {
+        headers: { 'Idempotency-Key': key.current.id },
+      })
+    },
+    (x) => {
+      close()
+      navigate('/shares/' + x.id)
+    },
+  )
+  return (
+    <Dialog title="Chia sẻ|Share" close={close}>
+      <Person user={post.author} />
+      <p>
+        {t(
+          'Chỉ người có quyền xem bài gốc mới mở được chia sẻ này.|Only people who can view the original post can open this share.',
+        )}
+      </p>
+      <Audience value={audience} change={set} />
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          send.mutate(e.currentTarget.elements.note.value)
+        }}
+      >
+        <textarea maxLength={500} name="note" aria-label={t('Ghi chú|Note')} />
+        <Failure error={send.error} />
+        <div className="row wrap">
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(location.origin + '/posts/' + post.id)
+                notify('Đã sao chép|Copied')
+              } catch {
+                notify('Không thể sao chép|Cannot copy')
+              }
+            }}
+          >
+            {t('Sao chép liên kết|Copy link')}
+          </button>
+          <button className="primary" disabled={send.isPending}>
+            {t('Chia sẻ ngay|Share now')}
+          </button>
+        </div>
+      </form>
+    </Dialog>
   )
 }

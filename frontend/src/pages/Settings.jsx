@@ -1,3 +1,4 @@
+import { MoreSettings } from './Social'
 import { copy } from '../lib/copy'
 import { Link, useLocation, useNavigate, useBlocker } from 'react-router-dom'
 import { useState, useRef } from 'react'
@@ -183,6 +184,18 @@ function Editor({ profile: p, privacy, refresh }) {
               />
               {t(copy.showPublicLinks)}
             </label>
+            <label>
+              {t('Đối tượng mặc định|Default audience')}
+              <select
+                value={changes.defaultAudience ?? p.defaultAudience}
+                onChange={(e) => change('defaultAudience', e.target.value)}
+              >
+                <option value="PUBLIC">{t(copy.everyone)}</option>
+                <option value="FRIENDS">{t(copy.friendsAlt)}</option>
+                <option value="PRIVATE">{t(copy.onlyMe)}</option>
+              </select>
+            </label>
+            <Link to="/blocks">{t('Đã chặn|Blocked people')}</Link>
           </>
         ) : (
           <>
@@ -365,6 +378,7 @@ export default function Settings() {
               <ChevronRight />
             </Link>
           ))}
+          <MoreSettings />
           <hr />
           <button onClick={() => ask(true)}>
             <LogOut />

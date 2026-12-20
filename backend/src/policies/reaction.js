@@ -1,3 +1,4 @@
+import { enqueue } from '../outbox.js'
 import { memberScope } from './content.js'
 import AppError from '../utils/AppError.js'
 
@@ -14,6 +15,8 @@ export async function toggleReaction(db, model, id, userId, kind) {
     await edges.createMany({ data: [{ ...where, kind: kind ?? 'LIKE' }], skipDuplicates: true })
   else if (liked) await edges.updateMany({ where, data: { kind } })
   else await edges.deleteMany({ where })
+  if (!prior && liked)
+    await enqueue(db, 'reaction.created', crypto.randomUUID(), { actorId: userId, ...target })
   const likeCount = await edges.count({ where: target })
   await db[model].update({ where: { id }, data: { likeCount } })
   const mine = liked ? (kind ?? 'LIKE') : null

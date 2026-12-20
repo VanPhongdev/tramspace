@@ -5,7 +5,7 @@
 }
 body {
   margin: 0;
-  font: 400 var(--body)/1.52 var(--family);
+  font: 400 var(--body) / 1.52 var(--family);
   background: var(--canvas);
   color: var(--ink);
   overflow-wrap: anywhere;
@@ -65,7 +65,7 @@ hr {
 button,
 a,
 .file {
-  font: 500 var(--secondary)/1.45 var(--family);
+  font: 500 var(--secondary) / 1.45 var(--family);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -138,7 +138,7 @@ input:not([type='checkbox'], [type='radio']),
 textarea,
 select {
   width: 100%;
-  font: 400 var(--input)/1.45 var(--family);
+  font: 400 var(--input) / 1.45 var(--family);
   border: 1px solid var(--field-border);
   border-radius: var(--control);
   padding: var(--s12);
@@ -832,4 +832,101 @@ header .brand {
   header {
     padding-inline: var(--s8);
   }
+}
+
+.social-line {
+  padding-block: var(--s12);
+  border-bottom: var(--hair);
+  overflow-wrap: anywhere;
+}
+.social-line small,
+.notice small {
+  display: block;
+}
+.tabs {
+  margin-block: var(--s12);
+}
+.tabs button[aria-pressed='true'],
+.notice.fresh {
+  background: var(--selected);
+  color: var(--primary);
+}
+.bells > button,
+.bell-link {
+  position: relative;
+  min-width: var(--target);
+  min-height: var(--target);
+}
+.counter {
+  position: absolute;
+  right: 0;
+  top: 0;
+  padding: 2px 5px;
+  background: var(--primary);
+  color: var(--on);
+  font-size: 12px;
+  border-radius: var(--control);
+}
+.bells .panel {
+  width: min(380px, calc(100vw - 24px));
+}
+.notice,
+.bells .notice {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--s12);
+  padding: var(--s12);
+  width: 100%;
+  text-align: left;
+  margin-block: var(--s4);
+}
+.notice:hover {
+  background: var(--hover);
+}
+.review {
+  display: block;
+  width: min(96%, var(--content));
+  margin: var(--s24) auto;
+}
+.review section {
+  margin-top: var(--s16);
+}
+.review form,
+.review label {
+  display: grid;
+  gap: var(--s12);
+  margin-top: var(--s12);
+}
+@media (max-width: 699px) {
+  header .bell-link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .strip {
+    flex-wrap: wrap;
+    gap: var(--s8);
+  }
+  .actions {
+    justify-content: space-between;
+    gap: var(--s4);
+  }
+  .actions button {
+    padding-inline: var(--s4);
+  }
+}
+@media (max-width: 374px) {
+  header .brand {
+    font-size: 0;
+    gap: 0;
+  }
+  header .brand img {
+    width: 32px;
+  }
+}
+
+header .bell-container {
+  width: auto;
+  margin-right: 0;
 }

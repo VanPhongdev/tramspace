@@ -59,12 +59,20 @@ export const cancelFriendRequest = (a, b, id) =>
     db.friendRequest.deleteMany({ where: { id, senderId: a, receiverId: b, status: 'PENDING' } }),
   )
 export const rejectFriendRequest = (a, b, id) =>
-  pair(a, b, (db) =>
-    db.friendRequest.updateMany({
+  pair(a, b, async (db) => {
+    const result = await db.friendRequest.updateMany({
       where: { id, senderId: b, receiverId: a, status: 'PENDING' },
       data: { status: 'REJECTED' },
-    }),
-  )
+    })
+    if (result.count) await settleRequest(db, a, b, id)
+  })
+
+function settleRequest(db, recipientId, actorId, requestId) {
+  return db.notification.updateMany({
+    where: { recipientId, actorId, requestId, kind: 'friend.requested', readAt: null },
+    data: { readAt: new Date() },
+  })
+}
 
 export const acceptFriendRequest = (a, b, id) =>
   pair(a, b, async (db) => {
@@ -77,6 +85,9 @@ export const acceptFriendRequest = (a, b, id) =>
       if (await db.friendRequest.findFirst({ where: { ...where, status: 'ACCEPTED' } })) return
       throw missing()
     }
+    const accepted = await db.friendRequest.findFirst({ where: { ...where, status: 'ACCEPTED' } })
+    await settleRequest(db, a, b, accepted.id)
+    await enqueue(db, 'friend.accepted', accepted.id, { id: accepted.id })
     await db.follow.createMany({
       data: [edge(a, b), edge(b, a)].map((e) => ({ ...e, source: 'FRIENDSHIP' })),
       skipDuplicates: true,
@@ -85,13 +96,15 @@ export const acceptFriendRequest = (a, b, id) =>
 
 const edge = (followerId, followingId) => ({ followerId, followingId })
 export const followUser = (a, b) =>
-  pair(a, b, (db) =>
-    db.follow.upsert({
+  pair(a, b, async (db) => {
+    const prior = await db.follow.findFirst({ where: { ...edge(a, b), suppressed: false } })
+    if (!prior) await enqueue(db, 'follow.created', crypto.randomUUID(), { actorId: a, recipientId: b })
+    return db.follow.upsert({
       where: { followerId_followingId: edge(a, b) },
       create: { ...edge(a, b), source: 'EXPLICIT' },
       update: { source: 'EXPLICIT', suppressed: false },
-    }),
-  )
+    })
+  })
 export const unfollowUser = (a, b) =>
   pair(a, b, (db) =>
     db.follow.updateMany({

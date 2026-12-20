@@ -61,7 +61,14 @@ export function useAction(fn, success) {
     mutationFn: fn,
     onSuccess: async (data) => {
       await success?.(data)
-      if (api.active()) await client.invalidateQueries()
+      if (api.active()) {
+        localStorage.setItem('tram-content', crypto.randomUUID())
+        client.removeQueries({
+          type: 'inactive',
+          predicate: (q) => ['post', 'profile', 'resource', 'suggest'].includes(q.queryKey[0]),
+        })
+        await client.invalidateQueries()
+      }
     },
     onError: (e) => {
       notify(message(e))

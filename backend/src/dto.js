@@ -62,11 +62,11 @@ export async function dto(n, x, { viewer: u, id, req, data }) {
     }
   if (n === 24) return { ...x, kind: 'IMAGE', version: 1 }
   if (n === 35) return { ...actor(x.user), kind: x.kind, userId: x.userId }
-  if ([36, 37, 38, 39].includes(n))
+  if ([36, 37, 38, 39, 41].includes(n))
     return {
       ...x,
       state: x.isDeleted ? 'DELETED' : 'ACTIVE',
-      version: 1,
+      version: x.version ?? 1,
       ...(x.author ? { author: actor(x.author), text: x.content } : {}),
     }
   if (n === 48) return actor(x)

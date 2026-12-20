@@ -6,7 +6,7 @@ import { Pencil, Ellipsis } from 'lucide-react'
 import { useList, useApp, useAction, request } from '../lib/state'
 import { Person, Status, Avatar, Menu, Confirm, Failure } from '../components/UI'
 import { Posts } from './HomePage'
-import api from '../lib/api'
+
 function Friends({ id }) {
   const q = useList('users/' + id + '/friends')
   return (
@@ -24,12 +24,23 @@ function Relationship({ profile: p }) {
     [confirm, ask] = useState(null)
   const client = useQueryClient()
   const { id, friendshipStatus: s } = p
-  // M2 profile has no request ID. Only the compatibility endpoints accept a user ID.
   const perform = useAction(
-    ([url, method]) =>
-      url.startsWith('/')
-        ? api.raw({ url, method })
-        : request(url, method, url === 'friend-requests' ? { userId: id } : undefined),
+    async ([url, method]) => {
+      if (url.startsWith('pending')) {
+        const rows = await request(
+          'me/friend-requests?direction=' +
+            (s === 'PENDING_SENT' ? 'outgoing' : 'incoming') +
+            '&userId=' +
+            id,
+        )
+        if (!rows.length) {
+          await client.invalidateQueries()
+          throw Error('stale')
+        }
+        return request('friend-requests/' + rows[0].id + url.slice(7), method)
+      }
+      return request(url, method, url === 'friend-requests' ? { userId: id } : undefined)
+    },
     () => notify(copy.updated),
   )
   const block = useAction(
@@ -42,10 +53,10 @@ function Relationship({ profile: p }) {
   const actions = {
     NONE: [[copy.addFriend, 'friend-requests', 'POST']],
     FRIENDS: [[copy.unfriend, 'friends/' + id, 'DELETE']],
-    PENDING_SENT: [[copy.cancelRequest, '/api/friends/request/' + id, 'DELETE']],
+    PENDING_SENT: [[copy.cancelRequest, 'pending', 'DELETE']],
     PENDING_RECEIVED: [
-      [copy.accept, '/api/friends/accept/' + id, 'POST'],
-      [copy.decline, '/api/friends/reject/' + id, 'POST'],
+      [copy.accept, 'pending/accept', 'PUT'],
+      [copy.decline, 'pending/reject', 'PUT'],
     ],
   }
   return (
@@ -70,14 +81,20 @@ function Relationship({ profile: p }) {
         </button>
         <Menu label={copy.profileOptions} trigger={<Ellipsis />}>
           {(close) => (
-            <button
-              onClick={() => {
-                close()
-                ask('block')
-              }}
-            >
-              {t(copy.block)}
-            </button>
+            <>
+              {' '}
+              <Link onClick={close} to={'/report/USER/' + id}>
+                {t('Báo cáo|Report')}
+              </Link>
+              <button
+                onClick={() => {
+                  close()
+                  ask('block')
+                }}
+              >
+                {t(copy.block)}
+              </button>
+            </>
           )}
         </Menu>
       </div>

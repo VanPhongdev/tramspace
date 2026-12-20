@@ -1,3 +1,4 @@
+import { Review, ReportForm, Lists, Results, Connections, ShareDetail, Alerts } from './pages/Social'
 import { copy } from './lib/copy'
 import { useState, useEffect, useLayoutEffect, lazy, Suspense } from 'react'
 import { createBrowserRouter, RouterProvider, Routes, Route, Navigate, useLocation } from 'react-router-dom'
@@ -21,7 +22,18 @@ function Workspace() {
       }),
   )
   const location = useLocation()
-  useEffect(() => () => client.clear(), [client])
+  useEffect(() => {
+    const refresh = (e) => {
+      if (e.key !== 'tram-content') return
+      client.removeQueries({ type: 'inactive', predicate: (q) => q.queryKey[0] !== 'draft' })
+      client.invalidateQueries()
+    }
+    window.addEventListener('storage', refresh)
+    return () => {
+      window.removeEventListener('storage', refresh)
+      client.clear()
+    }
+  }, [client])
   useLayoutEffect(() => {
     const key = location.key
     const target = scrollPositions.get(key) || 0
@@ -38,7 +50,16 @@ function Workspace() {
   return (
     <QueryClientProvider client={client}>
       <Routes>
+        <Route path="/review/:id?" element={<Review />} />
         <Route element={<MainLayout />}>
+          <Route path="/connections" element={<Connections />} />
+          <Route path="/notifications" element={<Alerts />} />
+          <Route path="/search" element={<Results />} />
+          <Route path="/report/:targetType/:id" element={<ReportForm />} />
+          {['blocks', 'reports', 'shares'].map((type) => (
+            <Route key={type} path={'/' + type} element={<Lists key={type} type={type} />} />
+          ))}
+          <Route path="/shares/:id" element={<ShareDetail />} />
           {['/', '/saved', '/posts/:id'].map((path) => (
             <Route key={path} path={path} element={<HomePage />} />
           ))}

@@ -1,16 +1,31 @@
+import { useState } from 'react'
 import { copy } from '../lib/copy'
-import { useLocation, useParams, useSearchParams, useOutletContext } from 'react-router-dom'
+import { Link, useLocation, useParams, useSearchParams, useOutletContext } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ImagePlus, SlidersHorizontal, Check } from 'lucide-react'
-import { request, useApp, useList } from '../lib/state'
-import { Avatar, Menu, Title, Status } from '../components/UI'
+import { request, useAction, useApp, useList } from '../lib/state'
+import { Avatar, Confirm, Menu, Title, Status } from '../components/UI'
 import FeedPost from '../components/home/FeedPost'
 export function Posts({ path, filter }) {
   const q = useList(path),
     { t } = useApp()
+  const [confirm, ask] = useState(false),
+    clear = useAction(() => request('me/unavailable-bookmarks', 'DELETE'))
   const items = q.items.filter((p) => !filter || (filter === 'images') === !!p.images.length)
   return (
     <>
+      {path === 'me/saved' && !!q.data?.pages[0]?.meta.unavailable && (
+        <button className="soft" disabled={clear.isPending} onClick={() => ask(true)}>
+          {t('Bỏ lưu các bài không còn truy cập được|Remove inaccessible bookmarks')}
+        </button>
+      )}
+      {confirm && (
+        <Confirm
+          title="Bỏ lưu tất cả bài không còn truy cập được?|Remove all inaccessible bookmarks?"
+          close={() => ask(false)}
+          run={() => clear.mutate()}
+        />
+      )}
       {items.map((post) => (
         <FeedPost post={post} key={post.id} />
       ))}
@@ -54,6 +69,7 @@ export default function HomePage() {
       )}
       <div className="row between strip">
         <h1>{t(saved ? copy.saved : copy.home)}</h1>
+        {!saved && <Link to="/shares">{t('Bài chia sẻ|Shares')}</Link>}
         <Menu
           label={copy.filterLoadedPosts}
           trigger={

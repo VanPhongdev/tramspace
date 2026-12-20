@@ -12,6 +12,7 @@ import { quota } from './middlewares/rateLimit.middleware.js'
 import db from './lib/prisma.js'
 import redis from './lib/redis.js'
 import routes from './routes.js'
+import { postScope } from './policies/content.js'
 import { action } from './actions.js'
 import { query, body, lists, publicIds, keyed, success, spec } from './contract.js'
 import { receipts } from './receipts.js'
@@ -73,6 +74,7 @@ for (const [n, method, path, tag] of routes) {
       const viewer = req.user?.userId
       const auth = [1, 2, 10, 11, 12, 13].includes(n)
       if (auth) await quota(req, res, 'auth', req.ip, 10)
+      if (n === 67) await quota(req, res, 'report', viewer, 12)
       if (viewer) await quota(req, res, 'user', viewer, 300)
       const id = req.params.id ?? req.params.postId ?? req.params.commentId ?? req.params.userId
       if (id && !(legacy && n === 27 && /^[\w.]{3,30}$/.test(id))) z.uuid().parse(id)
@@ -89,6 +91,7 @@ for (const [n, method, path, tag] of routes) {
         req,
         res,
         id,
+        query: q,
         data,
         viewer,
         legacy,
@@ -122,8 +125,15 @@ for (const [n, method, path, tag] of routes) {
       if (paged) {
         meta.hasMore = output.length > limit
         output = output.slice(0, limit)
-        meta.nextCursor = meta.hasMore ? pg.next(output.at(-1).id ?? output.at(-1).userId) : null
+        meta.nextCursor = meta.hasMore
+          ? pg.next(n === 73 ? output.at(-1).seq : (output.at(-1).id ?? output.at(-1).userId))
+          : null
       }
+      if (n === 45 && !legacy)
+        meta.unavailable = await db.savedPost.count({
+          where: { userId: viewer, post: { isNot: postScope(viewer) } },
+        })
+      if (n === 73) Object.assign(meta, ctx.noticeMeta)
       if (!legacy) output = await dto(n, output, ctx)
       res.status(success(n, legacy)).json({ success: true, data: output, ...(legacy ? {} : { meta }) })
     },

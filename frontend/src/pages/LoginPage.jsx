@@ -1,5 +1,5 @@
 import { copy } from '../lib/copy'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Brand, Field, Failure } from '../components/UI'
 import { useApp } from '../lib/state'
@@ -17,6 +17,10 @@ export default function LoginPage({ mode }) {
     signup = mode === 'register',
     verify = mode === 'verify',
     reset = mode === 'reset'
+  const [resetToken] = useState(() => (mode === 'reset' ? window.location.hash.slice(1) : ''))
+  useEffect(() => {
+    if (resetToken) window.history.replaceState(window.history.state, '', window.location.pathname)
+  }, [resetToken])
   const label = {
     login: copy.signIn,
     register: copy.createAccount,
@@ -36,6 +40,7 @@ export default function LoginPage({ mode }) {
       if (login) {
         const r = await api.login({ email, password, remember: !!remember })
         localStorage.setItem('tram-account', crypto.randomUUID())
+        if (!localStorage.getItem('tram-lang') && r.data.self.locale) setLang(r.data.self.locale)
         setUser(r.data.self)
         navigate('/', { replace: true })
       } else if (signup) {
@@ -127,6 +132,7 @@ export default function LoginPage({ mode }) {
         )}
         {reset &&
           input('token', copy.fullRecoveryTokenFromEmail, 'password', {
+            defaultValue: resetToken,
             autoComplete: 'off',
           })}
         {(login || signup || reset) &&

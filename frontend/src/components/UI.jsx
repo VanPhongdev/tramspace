@@ -5,7 +5,7 @@ import { X, ArrowLeft, LoaderCircle, Eye, EyeOff } from 'lucide-react'
 import { useApp, message, denied } from '../lib/state'
 export function Brand() {
   return (
-    <Link className="brand" to="/">
+    <Link aria-label="TramSpace" className="brand" to="/">
       <img src={useApp().dark ? '/dark.svg' : '/light.svg'} alt="" />
       TramSpace
     </Link>

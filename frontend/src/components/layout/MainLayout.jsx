@@ -1,6 +1,6 @@
 import { copy } from '../../lib/copy'
 import { useState } from 'react'
-import { Outlet, Link, useNavigate, useLocation } from 'react-router-dom'
+import { Outlet, Link, useLocation } from 'react-router-dom'
 import {
   House,
   Bookmark,
@@ -21,52 +21,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Brand, Menu, Person, Avatar, Confirm, Icon } from '../UI'
 import { useApp, useGuard, request } from '../../lib/state'
 import CreatePost from '../home/CreatePost'
-function Lookup() {
-  const [value, set] = useState(''),
-    { t } = useApp(),
-    navigate = useNavigate(),
-    name = value.trim().replace(/^@/, '')
-  const valid = /^[a-zA-Z0-9_]{3,30}$/.test(name)
-  const path = '/profile/' + name
-  return (
-    <Menu
-      combo
-      styleName="lookup"
-      label={copy.findByUsername}
-      trigger={(attrs, close) => (
-        <>
-          <Search />
-          <input
-            {...attrs}
-            value={value}
-            placeholder={t(copy.findByUsernameAlt)}
-            onChange={(e) => set(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && valid) {
-                close()
-                navigate(path)
-              }
-            }}
-          />
-        </>
-      )}
-    >
-      {(close) => (
-        <button
-          role="option"
-          aria-selected="false"
-          disabled={!valid}
-          onClick={() => {
-            close()
-            navigate(path)
-          }}
-        >
-          {valid ? t(copy.openProfile) + ' @' + name : t(copy.enterTheExactUsername)}
-        </button>
-      )}
-    </Menu>
-  )
-}
+import { Lookup, BellMenu } from '../../pages/Social'
 function Account() {
   const { user, t, theme, setTheme, lang, setLang, logout } = useApp(),
     [sub, set] = useState(''),
@@ -199,7 +154,7 @@ export default function MainLayout() {
   const links = [
     ['/', House, copy.home],
     [profile, UserRound, copy.profile],
-    [profile + '?tab=friends', Users, copy.friendsAlt],
+    ['/connections', Users, copy.friendsAlt],
     ['/saved', Bookmark, copy.saved],
     ['/settings', Settings, copy.settings],
   ]
@@ -237,11 +192,12 @@ export default function MainLayout() {
         <Icon label={copy.createPost} onClick={() => write(true)}>
           <Plus />
         </Icon>
+        <BellMenu />
         <Account />
       </header>
       {search && (
         <div className="mobile pad">
-          <Lookup />
+          <Lookup done={() => show(false)} />
         </div>
       )}
       <div className={'layout ' + (pathname === '/' ? 'home' : '')}>

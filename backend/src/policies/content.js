@@ -24,6 +24,7 @@ export function memberScope(viewer) {
 export function postScope(viewer) {
   return {
     isDeleted: false,
+    restricted: false,
     user: memberScope(viewer),
     OR: [{ userId: viewer }, { visibility: 'PUBLIC' }, { visibility: 'FRIENDS', user: acceptedBy(viewer) }],
   }
