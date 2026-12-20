@@ -39,6 +39,8 @@ jobs:
           mv ../baseline/prisma/migrations/20261221000000_backend_api ../baseline/
           mv ../baseline/prisma/migrations/20261222000000_core_social ../baseline/
           mv ../baseline/prisma/migrations/20261223000000_advanced_social ../baseline/
+          mv ../baseline/prisma/migrations/20261223001000_signal_retention ../baseline/
+          mv ../baseline/prisma/migrations/20261223002000_social_references ../baseline/
           npx prisma migrate deploy --schema ../baseline/prisma/schema.prisma
           npx prisma migrate deploy
           npx prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code

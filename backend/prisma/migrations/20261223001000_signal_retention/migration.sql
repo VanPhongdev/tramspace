@@ -1,0 +1,4 @@
+BEGIN;
+ALTER TABLE "Signal" DROP CONSTRAINT "Signal_recipientId_fkey",
+ADD CONSTRAINT "Signal_recipientId_fkey" FOREIGN KEY ("recipientId") REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE;
+COMMIT;

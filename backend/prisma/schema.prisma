@@ -126,10 +126,11 @@ model OtpCode {
 }
 
 model Post {
-  groupId String?    @db.Uuid
-  group   Community? @relation(fields: [groupId], references: [id])
-  reel    Clip?
-  tags    Topic[]
+  referencesInChat Message[]
+  groupId          String?    @db.Uuid
+  group            Community? @relation(fields: [groupId], references: [id])
+  reel             Clip?
+  tags             Topic[]
 
   restricted   Boolean        @default(false)
   shares       Share[]
@@ -449,6 +450,7 @@ model Notification {
 }
 
 model Community {
+  events  Event[]
   members Membership[] @relation("Membership_group")
 
   id          String   @id @default(uuid()) @db.Uuid
@@ -467,6 +469,7 @@ model Community {
 }
 
 model Membership {
+  version   Int       @default(1)
   id        String    @id @default(uuid()) @db.Uuid
   createdAt DateTime  @default(now())
   role      String
@@ -483,7 +486,9 @@ model Membership {
 }
 
 model Event {
-  attendees Attendance[] @relation("Attendance_event")
+  communityId String?      @db.Uuid
+  community   Community?   @relation(fields: [communityId], references: [id], onDelete: Restrict)
+  attendees   Attendance[] @relation("Attendance_event")
 
   id        String   @id @default(uuid()) @db.Uuid
   createdAt DateTime @default(now())
@@ -498,6 +503,7 @@ model Event {
   ownerId   String   @db.Uuid
   owner     User     @relation("Event_owner", fields: [ownerId], references: [id], onDelete: Restrict)
 
+  @@index([communityId, startsAt])
   @@index([createdAt, id])
   @@index([startsAt])
   @@index([ownerId, createdAt])
@@ -561,6 +567,8 @@ model Conversation {
 }
 
 model Message {
+  postId         String?      @db.Uuid
+  post           Post?        @relation(fields: [postId], references: [id], onDelete: SetNull)
   id             String       @id @default(uuid()) @db.Uuid
   createdAt      DateTime     @default(now())
   text           String
@@ -570,6 +578,7 @@ model Message {
   senderId       String       @db.Uuid
   sender         User         @relation("Message_sender", fields: [senderId], references: [id], onDelete: Restrict)
 
+  @@index([postId])
   @@index([createdAt, id])
   @@index([conversationId, seq])
   @@index([conversationId, createdAt])
@@ -582,7 +591,7 @@ model Signal {
   seq         Int      @unique @default(autoincrement())
   topic       String
   recipientId String   @db.Uuid
-  recipient   User     @relation("Signal_recipient", fields: [recipientId], references: [id], onDelete: Restrict)
+  recipient   User     @relation("Signal_recipient", fields: [recipientId], references: [id], onDelete: Cascade)
 
   @@index([createdAt, id])
   @@index([recipientId, seq])
