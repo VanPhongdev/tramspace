@@ -1,0 +1,93 @@
+/* Bám sát DESIGN_SYSTEM.md */
+
+.ui-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: var(--space-16);
+  animation: ui-modal-fade-in var(--transition-fast);
+}
+
+.ui-modal-content {
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  width: 100%;
+  max-width: 548px;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: ui-modal-slide-up 0.18s ease;
+}
+
+/* Kỷ luật Padding từ Design System */
+.ui-modal-header {
+  padding: var(--space-24) var(--space-24) var(--space-16);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+
+.ui-modal-body {
+  padding: 0 var(--space-24) var(--space-16);
+  flex: 1;
+  overflow-y: auto;
+}
+
+.ui-modal-footer {
+  padding: var(--space-16) var(--space-24) var(--space-24);
+  display: flex;
+  gap: var(--space-12);
+  justify-content: flex-end;
+  flex-shrink: 0;
+}
+
+/* Phần tử bên trong */
+.ui-modal-title {
+  font-family: var(--font-family-base);
+  font-size: var(--text-lg);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-ink);
+  margin: 0;
+}
+
+.ui-modal-close {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-full);
+  border: none;
+  background: var(--color-surface-alt);
+  color: var(--color-ink);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background var(--transition-fast);
+}
+
+.ui-modal-close:hover {
+  background: var(--color-ink-soft);
+  color: var(--color-surface);
+}
+
+@keyframes ui-modal-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes ui-modal-slide-up {
+  from {
+    transform: translateY(20px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}

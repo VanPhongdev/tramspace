@@ -73,7 +73,7 @@ api.interceptors.response.use(
 )
 
 // Convenience API wrapper
-export default {
+const apiMethods = {
   register: (payload) => api.post('/api/auth/register', payload).then((r) => r.data),
   login: async (payload) => {
     const resp = await api.post('/api/auth/login', payload)
@@ -88,19 +88,39 @@ export default {
   getUser: (handle) => api.get(`/api/users/${handle}`).then((r) => r.data?.data),
   getUserPosts: (userId, limit = 10, offset = 0) =>
     api.get(`/api/posts/users/${userId}/posts`, { params: { limit, offset } }).then((r) => r.data?.data),
-  createPost: (content, imageFiles = [], visibility = 'PUBLIC') => {
+  uploadImageToCloudinary: async (file, folder = 'tramspace/posts') => {
+    const sigRes = await api.get(`/api/upload/signature?folder=${folder}`)
+    const { signature, timestamp, apiKey, cloudName } = sigRes.data.data
+
+    const formData = new FormData()
+    formData.append('file', file)
+    formData.append('api_key', apiKey)
+    formData.append('timestamp', timestamp)
+    formData.append('signature', signature)
+    formData.append('folder', folder)
+
+    const uploadRes = await axios.post(
+      `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
+      formData
+    )
+
+    return {
+      imageUrl: uploadRes.data.secure_url,
+      cloudinaryPublicId: uploadRes.data.public_id,
+    }
+  },
+  createPost: async (content, imageFiles = [], visibility = 'PUBLIC') => {
     const files = Array.isArray(imageFiles) ? imageFiles : imageFiles ? [imageFiles] : []
+    const media = []
 
     if (files.length > 0) {
-      const formData = new FormData()
-      formData.append('content', content)
-      formData.append('visibility', visibility)
-      // Append từng ảnh với cùng field name 'images'
-      files.forEach((file) => formData.append('images', file))
-      return api.post('/api/posts', formData).then((r) => r.data?.data)
+      for (const file of files) {
+        const uploadData = await apiMethods.uploadImageToCloudinary(file, 'tramspace/posts')
+        media.push(uploadData)
+      }
     }
 
-    return api.post('/api/posts', { content, visibility }).then((r) => r.data?.data)
+    return api.post('/api/posts', { content, visibility, media }).then((r) => r.data?.data)
   },
   toggleLikePost: (postId) => api.post(`/api/posts/${postId}/like`).then((r) => r.data?.data),
   toggleSavePost: (postId) => api.post(`/api/posts/${postId}/save`).then((r) => r.data?.data),
@@ -108,6 +128,8 @@ export default {
   updatePost: (postId, data) => api.patch(`/api/posts/${postId}`, data).then((r) => r.data?.data),
   deletePost: (postId) => api.delete(`/api/posts/${postId}`).then((r) => r.data?.data),
   updateProfile: (data) => api.patch('/api/users/me', data).then((r) => r.data?.data),
+  updateAvatar: (payload) => api.post('/api/users/me/avatar', payload).then((r) => r.data?.data),
+  updateCover: (payload) => api.post('/api/users/me/cover', payload).then((r) => r.data?.data),
   updateUsername: (username) => api.patch('/api/users/me/username', { username }).then((r) => r.data),
   getPostComments: (postId, limit = 10, offset = 0) => api.get(`/api/comments/post/${postId}`, { params: { limit, offset } }).then((r) => r.data?.data),
   createComment: (postId, content) => api.post(`/api/comments/post/${postId}`, { content }).then((r) => r.data?.data),
@@ -125,3 +147,5 @@ export default {
   unfollowUser: (userId) => api.delete(`/api/users/${userId}/follow`).then((r) => r.data),
   _raw: api,
 }
+
+export default apiMethods

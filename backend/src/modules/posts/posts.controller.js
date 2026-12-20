@@ -45,6 +45,13 @@ export const getPostHandler = async (req, res, next) => {
 
 export const createPostHandler = async (req, res, next) => {
   try {
+    const hasContent = !!req.body.content?.trim();
+    const hasImages = req.files && req.files.length > 0;
+    
+    if (!hasContent && !hasImages) {
+      throw new AppError('Bài viết phải có nội dung hoặc ít nhất 1 hình ảnh', 400);
+    }
+
     // req.user.userId được set bởi authenticate middleware
     // req.files là mảng file từ upload.array('images', 10)
     const post = await postsService.createPost(req.user.userId, req.body, req.files ?? [])

@@ -3,9 +3,11 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import StoryStrip from '../components/home/StoryStrip';
 import CreatePost from '../components/home/CreatePost';
 import FeedPost from '../components/home/FeedPost';
-import UserAvatar from '../components/UserAvatar';
+import Avatar from '../components/ui/Avatar/Avatar';
+import Button from '../components/ui/Button/Button';
 
 import api from '../lib/api';
+import { formatNumber } from '../utils/format';
 
 /* ─── Left sidebar nav items ────────────────────────────────────── */
 const sidebarNav = [
@@ -28,7 +30,7 @@ export default function HomePage({ view = 'feed' }) {
   useEffect(() => {
     let active = true
     setLoading(true)
-    
+
     if (view === 'feed') {
       api.getHome()
         .then((home) => {
@@ -124,11 +126,11 @@ export default function HomePage({ view = 'feed' }) {
               aria-label="Xem trang cá nhân"
               style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
             >
-              <UserAvatar
-                avatarUrl={currentUser.avatarUrl}
-                initials={currentUser.initials ?? 'US'}
-                color={currentUser.avatarColor ?? '#006b5f'}
-                size={48}
+              <Avatar
+                src={currentUser.avatarUrl}
+                name={currentUser.name || currentUser.displayName || currentUser.email || 'US'}
+                id={currentUser.id}
+                size="lg"
               />
             </button>
             <div>
@@ -138,11 +140,11 @@ export default function HomePage({ view = 'feed' }) {
           </div>
           <div className="user-mini-stats">
             <div className="user-mini-stat">
-              <strong>{currentUser.following}</strong>
+              <strong>{formatNumber(currentUser.following)}</strong>
               <span>Đang theo dõi</span>
             </div>
             <div className="user-mini-stat">
-              <strong>{currentUser.followers}</strong>
+              <strong>{formatNumber(currentUser.followers)}</strong>
               <span>Người theo dõi</span>
             </div>
           </div>
@@ -188,52 +190,50 @@ export default function HomePage({ view = 'feed' }) {
         {view === 'feed' && (
           <>
             {/* Stories — từ /api/stories/feed */}
-            <StoryStrip stories={stories} />
+            <StoryStrip />
 
             {/* Trigger card — click để mở modal */}
             <div className="create-post-trigger">
-          <div className="cpt-top">
-            <UserAvatar
-              avatarUrl={currentUser.avatarUrl}
-              initials={currentUser.initials ?? 'US'}
-              color={currentUser.avatarColor ?? '#006b5f'}
-              size={40}
-              className="feed-avatar"
-              style={{ flexShrink: 0 }}
-            />
-            <button
-              className="cpt-input-btn"
-              onClick={() => setIsModalOpen(true)}
-              aria-label="Tạo bài viết"
-            >
-              {currentUser.name} ơi, bạn đang nghĩ gì thế?
-            </button>
-          </div>
-          <div className="cpt-divider" />
-          <div className="cpt-actions">
-            {/* File input ẩn để chọn ảnh nhanh */}
-            <input
-              ref={quickFileRef}
-              type="file"
-              accept="image/*,video/*"
-              multiple
-              style={{ display: 'none' }}
-              onChange={handleQuickImageSelect}
-            />
-            <button className="cpt-action" onClick={() => quickFileRef.current?.click()}>
-              <span className="material-symbols-outlined" style={{ color: '#45bd62' }}>image</span>
-              Ảnh/Video
-            </button>
-            <button className="cpt-action">
-              <span className="material-symbols-outlined" style={{ color: '#f7b928' }}>mood</span>
-              Cảm xúc
-            </button>
-            <button className="cpt-action">
-              <span className="material-symbols-outlined" style={{ color: '#f5533d' }}>location_on</span>
-              Check in
-            </button>
-          </div>
-        </div>
+              <div className="cpt-top">
+                <Avatar
+                  src={currentUser.avatarUrl}
+                  name={currentUser.name || currentUser.displayName || currentUser.email || 'US'}
+                  id={currentUser.id}
+                  size="md"
+                />
+                <button
+                  className="cpt-input-btn"
+                  onClick={() => setIsModalOpen(true)}
+                  aria-label="Tạo bài viết"
+                >
+                  {currentUser.name} ơi, bạn đang nghĩ gì thế?
+                </button>
+              </div>
+              <div className="cpt-divider" />
+              <div className="cpt-actions">
+                {/* File input ẩn để chọn ảnh nhanh */}
+                <input
+                  ref={quickFileRef}
+                  type="file"
+                  accept="image/*,video/*"
+                  multiple
+                  style={{ display: 'none' }}
+                  onChange={handleQuickImageSelect}
+                />
+                <button className="cpt-action" onClick={() => quickFileRef.current?.click()}>
+                  <span className="material-symbols-outlined" style={{ color: '#45bd62' }}>image</span>
+                  Ảnh/Video
+                </button>
+                <button className="cpt-action">
+                  <span className="material-symbols-outlined" style={{ color: '#f7b928' }}>mood</span>
+                  Cảm xúc
+                </button>
+                <button className="cpt-action">
+                  <span className="material-symbols-outlined" style={{ color: '#f5533d' }}>location_on</span>
+                  Check in
+                </button>
+              </div>
+            </div>
 
             {/* Modal tạo bài viết */}
             <CreatePost
@@ -293,7 +293,7 @@ export default function HomePage({ view = 'feed' }) {
                   <span className="material-symbols-outlined">more_horiz</span>
                 </div>
                 <p className="trending-tag">{t.tag}</p>
-                <p className="trending-count">{t.posts} bài đăng</p>
+                <p className="trending-count">{formatNumber(t.posts)} bài đăng</p>
               </button>
             ))}
           </div>
@@ -307,24 +307,24 @@ export default function HomePage({ view = 'feed' }) {
             {suggestions?.map((s) => (
               <div key={s.id} className="suggest-item">
                 <div className="suggest-info">
-                  <UserAvatar
-                    avatarUrl={s.avatarUrl}
-                    initials={s.initials}
-                    color={s.color}
-                    size={38}
-                    className="suggest-avatar"
+                  <Avatar
+                    src={s.avatarUrl}
+                    name={s.name}
+                    id={s.id}
+                    size="md"
                   />
                   <div>
                     <p className="suggest-name">{s.name}</p>
                     <p className="suggest-reason">{s.reason}</p>
                   </div>
                 </div>
-                <button
-                  className="btn-follow"
+                <Button
+                  variant="secondary"
+                  size="sm"
                   onClick={() => console.log('Follow', s.id)}
                 >
                   Theo dõi
-                </button>
+                </Button>
               </div>
             ))}
           </div>
@@ -340,12 +340,11 @@ export default function HomePage({ view = 'feed' }) {
             {onlineFriends?.map((f) => (
               <button key={f.id} className="online-item">
                 <div className="online-avatar-wrap">
-                  <UserAvatar
-                    avatarUrl={f.avatarUrl}
-                    initials={f.initials}
-                    color={f.color}
-                    size={32}
-                    className="suggest-avatar"
+                  <Avatar
+                    src={f.avatarUrl}
+                    name={f.name}
+                    id={f.id}
+                    size="sm"
                   />
                   <span className="online-dot" />
                 </div>

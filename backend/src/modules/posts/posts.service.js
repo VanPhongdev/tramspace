@@ -8,20 +8,8 @@ cloudinary.config({
   api_secret: process.env.CLOUDINARY_API_SECRET,
 })
 
-const COLORS = ['#14b8a6', '#6063ee', '#f38764', '#4648d4', '#005048', '#e11d48', '#0f766e', '#4f46e5']
 
-const uploadImageToCloudinary = async (buffer) => {
-  const result = await new Promise((resolve, reject) => {
-    cloudinary.uploader.upload_stream(
-      { folder: 'tramspace/posts', resource_type: 'image' },
-      (err, res) => {
-        if (err) return reject(new Error(err.message || 'Cloudinary upload failed'))
-        resolve(res)
-      },
-    ).end(buffer)
-  })
-  return result
-}
+
 
 const buildPostResponse = (post) => ({
   id: post.id,
@@ -30,12 +18,9 @@ const buildPostResponse = (post) => ({
     username: post.user?.username || null,
     name: post.user?.displayName || post.user?.email || 'Người dùng',
     avatarUrl: post.user?.avatarUrl || null,
-    initials: getInitials(post.user?.displayName || post.user?.email || 'ND'),
-    color: getColorFromId(post.user?.id || post.id),
     badge: post.user?.postsCount > 50 ? 'Người sáng tạo' : null,
-    badgeColor: '#6063ee',
   },
-  time: formatRelativeTime(post.createdAt),
+  createdAt: post.createdAt,
   location: null,
   visibility: post.visibility || 'PUBLIC',
   content: post.content || '',
@@ -47,50 +32,13 @@ const buildPostResponse = (post) => ({
       .map((m) => m.imageUrl)
     : [],
   imageAspect: '16/9',
-  imageColor: getColorFromId(post.id),
   liked: Array.isArray(post.likes) && post.likes.length > 0,
-  likes: formatCount(post.likeCount ?? 0),
-  comments: post.commentCount ?? 0,
+  likeCount: post.likeCount ?? 0,
+  commentCount: post.commentCount ?? 0,
   shares: 0,
   saved: Array.isArray(post.savedBy) && post.savedBy.length > 0,
   pinned: false,
 })
-
-const getInitials = (name) => {
-  if (!name) return '??'
-  const parts = name.trim().split(/\s+/)
-  return parts.length === 1
-    ? parts[0].slice(0, 2).toUpperCase()
-    : (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
-}
-
-const getColorFromId = (id) => {
-  let hash = 0
-  for (let i = 0; i < id.length; i += 1) {
-    hash = (hash * 31 + id.codePointAt(i)) % COLORS.length
-  }
-  return COLORS[hash]
-}
-
-const formatCount = (count) => {
-  if (typeof count !== 'number') return '0'
-  if (count >= 1000000) return `${Math.floor(count / 1000000)}M`
-  if (count >= 1000) return `${(count / 1000).toFixed(1).replace(/\.0$/, '')}k`
-  return `${count}`
-}
-
-const formatRelativeTime = (date) => {
-  if (!date) return ''
-  const now = new Date()
-  const diffMs = now.getTime() - new Date(date).getTime()
-  const diffMinutes = Math.floor(diffMs / 60000)
-  if (diffMinutes < 1) return 'Vừa xong'
-  if (diffMinutes < 60) return `${diffMinutes} phút trước`
-  const diffHours = Math.floor(diffMinutes / 60)
-  if (diffHours < 24) return `${diffHours} giờ trước`
-  const diffDays = Math.floor(diffHours / 24)
-  return `${diffDays} ngày trước`
-}
 
 export const getUserPosts = async (userId, limit = 10, offset = 0, requesterId = null) => {
   let followingIds = []
@@ -174,44 +122,12 @@ export const getPost = async (postId, requesterId = null) => {
   return buildPostResponse(post)
 }
 
-export const createPost = async (userId, { content, visibility = 'PUBLIC' }, files) => {
-  // files có thể là mảng (upload.array) hoặc một file hoặc rỗng
-  const fileArray = Array.isArray(files) ? files : files ? [files] : []
-
-  const postData = { userId, content, visibility }
-
-  const createData = {
-    data: postData,
-    include: {
-      user: {
-        select: {
-          id: true,
-          displayName: true,
-          email: true,
-          avatarUrl: true,
-          postsCount: true,
-          username: true,
-        },
-      },
-      media: true,
-    },
+export const createPost = async (userId, { content, visibility = 'PUBLIC', media = [] }) => {
+  const postData = { userId, content, visibility };
+  const createData = { data: postData, include: { user: { select: { id: true, displayName: true, email: true, avatarUrl: true, postsCount: true, username: true } }, media: true } };
+  if (Array.isArray(media) && media.length > 0) {
+    createData.data.media = { create: media.map((item, index) => ({ imageUrl: item.imageUrl, cloudinaryPublicId: item.cloudinaryPublicId || null, displayOrder: index })) };
   }
-
-  if (fileArray.length > 0) {
-    // Upload song song tất cả ảnh lên Cloudinary
-    const uploadResults = await Promise.all(
-      fileArray.map((file) => uploadImageToCloudinary(file.buffer))
-    )
-
-    createData.data.media = {
-      create: uploadResults.map((result, index) => ({
-        imageUrl: result.secure_url,
-        cloudinaryPublicId: result.public_id,
-        displayOrder: index,
-      })),
-    }
-  }
-
   const post = await prisma.$transaction(async (tx) => {
     const created = await tx.post.create(createData)
     // Tăng postsCount của user sau khi tạo bài thành công

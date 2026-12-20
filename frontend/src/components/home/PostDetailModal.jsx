@@ -1,10 +1,12 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import UserAvatar from '../UserAvatar';
+import Avatar from '../ui/Avatar/Avatar';
+import Modal from '../ui/Modal/Modal';
 import api from '../../lib/api';
 import FeedPost from './FeedPost';
 import { useToast } from '../../context/ToastContext';
 import { useConfirm } from '../../context/ConfirmContext';
+import { formatNumber, formatRelativeTime } from '../../utils/format';
 
 export default function PostDetailModal({ post, currentUser, onClose, initialCommentCount, onCommentCountChange }) {
   const [comments, setComments] = useState([]);
@@ -13,7 +15,6 @@ export default function PostDetailModal({ post, currentUser, onClose, initialCom
   const toast = useToast();
   const confirm = useConfirm();
   const [posting, setPosting] = useState(false);
-  const [commentCount, setCommentCount] = useState(initialCommentCount);
 
   // Focus ref for input
   const inputRef = useRef(null);
@@ -47,7 +48,6 @@ export default function PostDetailModal({ post, currentUser, onClose, initialCom
       const newComment = await api.createComment(post.id, content);
       setComments(prev => [newComment, ...prev]);
       setContent('');
-      setCommentCount(prev => prev + 1);
       onCommentCountChange?.(1);
     } catch (err) {
       console.error(err);
@@ -76,158 +76,95 @@ export default function PostDetailModal({ post, currentUser, onClose, initialCom
     }
   };
 
-  // Close when clicking outside
-  const handleOverlayClick = (e) => {
-    if (e.target.className === 'post-detail-overlay') {
-      onClose();
-    }
-  };
+// 
 
   return (
-    <div className="post-detail-overlay" onClick={handleOverlayClick} style={{
-      position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-      backgroundColor: 'rgba(244, 244, 245, 0.8)', // Trắng đục
-      zIndex: 9999,
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: '20px 0'
-    }}>
-      <div className="post-detail-modal" style={{
-        width: '100%',
-        maxWidth: 700,
-        height: '100%',
-        maxHeight: '90vh',
-        backgroundColor: 'var(--color-background)',
-        borderRadius: 12,
-        boxShadow: '0 12px 28px rgba(0,0,0,0.2)',
-        display: 'flex',
-        flexDirection: 'column',
-        position: 'relative',
-        overflow: 'hidden'
-      }}>
-        
-        {/* Header */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          padding: '16px 20px',
-          borderBottom: '1px solid var(--color-border)',
-          backgroundColor: 'var(--color-background)',
-          zIndex: 10
-        }}>
-          <h3 style={{ margin: 0, fontSize: 20, fontWeight: 700, flex: 1, textAlign: 'center' }}>
-            Bài viết của {post.author?.name || 'Người dùng'}
-          </h3>
-          <button 
-            onClick={onClose}
-            style={{
-              background: '#e4e6eb',
-              border: 'none',
-              width: 36,
-              height: 36,
-              borderRadius: '50%',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-              color: '#050505',
-              position: 'absolute',
-              right: 16
-            }}
-          >
-            <span className="material-symbols-outlined">close</span>
-          </button>
+    <Modal isOpen={true} onClose={onClose} style={{ maxWidth: 700, padding: 0 }}>
+      {/* Header */}
+      <Modal.Header title={`Bài viết của ${post.author?.name || 'Người dùng'}`} onClose={onClose} />
+
+      {/* Scrollable Body */}
+      <Modal.Body style={{ flex: 1, overflowY: 'auto', padding: 0 }} className="custom-scrollbar">
+        {/* Post Content rendered without bottom margin/radius using isModalView */}
+        <div style={{ borderBottom: '1px solid var(--color-surface-alt)' }}>
+          <FeedPost post={post} currentUser={currentUser} isModalView={true} onFocusComment={() => inputRef.current?.focus()} />
         </div>
 
-        {/* Scrollable Body */}
-        <div style={{ flex: 1, overflowY: 'auto', paddingBottom: 20 }} className="custom-scrollbar">
-          {/* Post Content rendered without bottom margin/radius using isModalView */}
-          <div style={{ borderBottom: '1px solid var(--color-border)' }}>
-            <FeedPost post={post} currentUser={currentUser} isModalView={true} onFocusComment={() => inputRef.current?.focus()} />
+        {/* Comments List */}
+        <div style={{ padding: 'var(--space-16) var(--space-20)' }}>
+          <div style={{ fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-ink-soft)', marginBottom: 'var(--space-16)' }}>
+            Phù hợp nhất <span className="material-symbols-outlined" style={{ fontSize: 16, verticalAlign: 'middle' }}>arrow_drop_down</span>
           </div>
 
-          {/* Comments List */}
-          <div style={{ padding: '16px 20px' }}>
-            <div style={{ fontWeight: 600, color: 'var(--color-text-light)', marginBottom: 16 }}>
-              Phù hợp nhất <span className="material-symbols-outlined" style={{ fontSize: 16, verticalAlign: 'middle' }}>arrow_drop_down</span>
+          {loading ? (
+            <div style={{ textAlign: 'center', padding: 20, color: 'var(--color-ink-soft)' }}>Đang tải bình luận...</div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-16)' }}>
+              {comments.map(c => (
+                <CommentItem
+                  key={c.id}
+                  comment={c}
+                  currentUser={currentUser}
+                  onDelete={() => handleDelete(c.id)}
+                />
+              ))}
+              {comments.length === 0 && (
+                <div style={{ textAlign: 'center', fontSize: 'var(--text-sm)', color: 'var(--color-ink-soft)', padding: 20 }}>
+                  Chưa có bình luận nào. Hãy là người đầu tiên bình luận!
+                </div>
+              )}
             </div>
-
-            {loading ? (
-              <div style={{ textAlign: 'center', padding: 20, color: 'var(--color-text-light)' }}>Đang tải bình luận...</div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                {comments.map(c => (
-                  <CommentItem 
-                    key={c.id} 
-                    comment={c} 
-                    currentUser={currentUser} 
-                    onDelete={() => handleDelete(c.id)}
-                  />
-                ))}
-                {comments.length === 0 && (
-                  <div style={{ textAlign: 'center', fontSize: 14, color: 'var(--color-text-light)', padding: 20 }}>
-                    Chưa có bình luận nào. Hãy là người đầu tiên bình luận!
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+          )}
         </div>
+      </Modal.Body>
 
-        {/* Sticky Footer for Input */}
-        <div style={{
-          padding: '12px 16px',
-          borderTop: '1px solid var(--color-border)',
-          backgroundColor: 'var(--color-background)',
-          zIndex: 10
-        }}>
-          <form onSubmit={handleSubmit} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <UserAvatar
-              avatarUrl={currentUser?.avatarUrl}
-              initials={currentUser?.initials || 'US'}
-              color={currentUser?.avatarColor || currentUser?.color || '#006b5f'}
-              size={36}
+      {/* Sticky Footer for Input */}
+      <Modal.Footer style={{ padding: 'var(--space-12) var(--space-16)', borderTop: '1px solid var(--color-surface-alt)', justifyContent: 'flex-start' }}>
+        <form onSubmit={handleSubmit} style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center', width: '100%' }}>
+          <Avatar
+            src={currentUser?.avatarUrl}
+            name={currentUser?.name || currentUser?.displayName || currentUser?.email || 'User'}
+            id={currentUser?.id}
+            size="md"
+          />
+          <div style={{ flex: 1, position: 'relative', display: 'flex', alignItems: 'center', background: 'var(--color-surface-alt)', borderRadius: 'var(--radius-full)', padding: '0 var(--space-12)' }}>
+            <input
+              ref={inputRef}
+              type="text"
+              placeholder="Viết bình luận..."
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              disabled={posting}
+              style={{
+                width: '100%',
+                padding: 'var(--space-8) 0',
+                border: 'none',
+                background: 'transparent',
+                outline: 'none',
+                fontSize: 'var(--text-sm)',
+                color: 'var(--color-ink)'
+              }}
             />
-            <div style={{ flex: 1, position: 'relative', display: 'flex', alignItems: 'center', background: '#f0f2f5', borderRadius: 20, padding: '0 12px' }}>
-              <input
-                ref={inputRef}
-                type="text"
-                placeholder="Viết bình luận..."
-                value={content}
-                onChange={(e) => setContent(e.target.value)}
-                disabled={posting}
-                style={{
-                  width: '100%',
-                  padding: '10px 0',
-                  border: 'none',
-                  background: 'transparent',
-                  outline: 'none',
-                  fontSize: 15
-                }}
-              />
-              <div style={{ display: 'flex', gap: 4, color: 'var(--color-text-light)' }}>
-                <span className="material-symbols-outlined" style={{ cursor: 'pointer', fontSize: 20 }}>sentiment_satisfied</span>
-                <span className="material-symbols-outlined" style={{ cursor: 'pointer', fontSize: 20 }}>photo_camera</span>
-                <span className="material-symbols-outlined" style={{ cursor: 'pointer', fontSize: 20 }}>gif_box</span>
-                <span className="material-symbols-outlined" style={{ cursor: 'pointer', fontSize: 20 }}>sticky_note_2</span>
-              </div>
-              <button 
-                type="submit" 
-                disabled={!content.trim() || posting}
-                style={{ 
-                  background: 'none', border: 'none', color: 'var(--color-primary)', cursor: 'pointer',
-                  opacity: content.trim() ? 1 : 0.5, display: 'flex', alignItems: 'center', marginLeft: 8
-                }}
-              >
-                <span className="material-symbols-outlined" style={{ fontSize: 20 }}>send</span>
-              </button>
+            <div style={{ display: 'flex', gap: 'var(--space-4)', color: 'var(--color-ink-soft)' }}>
+              <span className="material-symbols-outlined" style={{ cursor: 'pointer', fontSize: 20 }}>sentiment_satisfied</span>
+              <span className="material-symbols-outlined" style={{ cursor: 'pointer', fontSize: 20 }}>photo_camera</span>
+              <span className="material-symbols-outlined" style={{ cursor: 'pointer', fontSize: 20 }}>gif_box</span>
+              <span className="material-symbols-outlined" style={{ cursor: 'pointer', fontSize: 20 }}>sticky_note_2</span>
             </div>
-          </form>
-        </div>
-      </div>
-    </div>
+            <button
+              type="submit"
+              disabled={!content.trim() || posting}
+              style={{
+                background: 'none', border: 'none', color: 'var(--color-accent)', cursor: 'pointer',
+                opacity: content.trim() ? 1 : 0.5, display: 'flex', alignItems: 'center', marginLeft: 'var(--space-8)'
+              }}
+            >
+              <span className="material-symbols-outlined" style={{ fontSize: 20 }}>send</span>
+            </button>
+          </div>
+        </form>
+      </Modal.Footer>
+    </Modal>
   );
 }
 
@@ -341,11 +278,11 @@ function CommentItem({ comment, currentUser, onDelete }) {
       <div style={{ display: 'flex', gap: 8 }}>
         {/* Avatar — click để xem profile */}
         <span onClick={goToProfile} style={{ cursor: 'pointer', flexShrink: 0 }}>
-          <UserAvatar
-            avatarUrl={comment.author?.avatarUrl}
-            initials={comment.author?.initials}
-            color={comment.author?.color}
-            size={36}
+          <Avatar
+            src={comment.author?.avatarUrl}
+            name={comment.author?.name}
+            id={comment.author?.id}
+            size="md"
           />
         </span>
         <div>
@@ -360,12 +297,12 @@ function CommentItem({ comment, currentUser, onDelete }) {
             <div>{comment.content}</div>
           </div>
           <div style={{ display: 'flex', gap: 16, paddingLeft: 12, marginTop: 4, fontSize: 13, color: 'var(--color-text-light)', fontWeight: 600 }}>
-            <span style={{ fontWeight: 'normal' }}>{comment.time}</span>
-            <span 
+            <span style={{ fontWeight: 'normal' }}>{formatRelativeTime(comment.createdAt || comment.time)}</span>
+            <span
               style={{ fontWeight: liked ? 600 : 'normal', color: liked ? 'var(--color-primary)' : 'inherit', cursor: 'pointer' }}
               onClick={handleLikeComment}
             >
-              Thích {likeCount > 0 && `(${likeCount})`}
+              Thích {likeCount > 0 && `(${formatNumber(likeCount)})`}
             </span>
             <button style={{ background: 'none', border: 'none', padding: 0, color: 'inherit', fontWeight: 'inherit', cursor: 'pointer' }} onClick={handleReplyClick}>
               Phản hồi
@@ -380,8 +317,8 @@ function CommentItem({ comment, currentUser, onDelete }) {
       </div>
 
       {comment.replyCount > 0 && !showReplies && (
-        <button 
-          onClick={loadReplies} 
+        <button
+          onClick={loadReplies}
           style={{ background: 'none', border: 'none', padding: 0, color: 'var(--color-text-light)', fontWeight: 600, fontSize: 14, cursor: 'pointer', textAlign: 'left', marginLeft: 44, marginTop: 4, display: 'flex', alignItems: 'center', gap: 4 }}
         >
           <span className="material-symbols-outlined" style={{ fontSize: 18 }}>subdirectory_arrow_right</span>
@@ -390,12 +327,12 @@ function CommentItem({ comment, currentUser, onDelete }) {
       )}
 
       {showReplyInput && (
-        <form onSubmit={handleReplySubmit} style={{ display: 'flex', gap: 8, marginTop: 8, marginLeft: 44 }}>
-          <UserAvatar
-            avatarUrl={currentUser?.avatarUrl}
-            initials={currentUser?.initials || 'US'}
-            color={currentUser?.avatarColor || currentUser?.color || '#006b5f'}
-            size={24}
+        <form onSubmit={handleReplySubmit} style={{ display: 'flex', gap: 'var(--space-8)', marginTop: 'var(--space-8)', marginLeft: 44 }}>
+          <Avatar
+            src={currentUser?.avatarUrl}
+            name={currentUser?.name || currentUser?.displayName || currentUser?.email || 'User'}
+            id={currentUser?.id}
+            size="sm"
           />
           <div style={{ flex: 1, position: 'relative', display: 'flex', alignItems: 'center', background: '#f0f2f5', borderRadius: 16, padding: '0 10px' }}>
             <input
@@ -421,11 +358,11 @@ function CommentItem({ comment, currentUser, onDelete }) {
       {showReplies && replies.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 8, marginLeft: 44 }}>
           {replies.map(reply => (
-            <ReplyItem 
-              key={reply.id} 
-              reply={reply} 
-              currentUser={currentUser} 
-              onDelete={() => handleReplyDelete(reply.id)} 
+            <ReplyItem
+              key={reply.id}
+              reply={reply}
+              currentUser={currentUser}
+              onDelete={() => handleReplyDelete(reply.id)}
             />
           ))}
         </div>
@@ -473,11 +410,11 @@ function ReplyItem({ reply, currentUser, onDelete }) {
   return (
     <div style={{ display: 'flex', gap: 8 }}>
       <span onClick={goToProfile} style={{ cursor: 'pointer', flexShrink: 0 }}>
-        <UserAvatar
-          avatarUrl={reply.author?.avatarUrl}
-          initials={reply.author?.initials}
-          color={reply.author?.color}
-          size={28}
+        <Avatar
+          src={reply.author?.avatarUrl}
+          name={reply.author?.name}
+          id={reply.author?.id}
+          size="sm"
         />
       </span>
       <div>
@@ -486,12 +423,12 @@ function ReplyItem({ reply, currentUser, onDelete }) {
           <div>{reply.content}</div>
         </div>
         <div style={{ display: 'flex', gap: 12, paddingLeft: 10, marginTop: 4, fontSize: 12, color: 'var(--color-text-light)', fontWeight: 600 }}>
-          <span style={{ fontWeight: 'normal' }}>{reply.time}</span>
-          <span 
+          <span style={{ fontWeight: 'normal' }}>{formatRelativeTime(reply.createdAt || reply.time)}</span>
+          <span
             style={{ fontWeight: liked ? 600 : 'normal', color: liked ? 'var(--color-primary)' : 'inherit', cursor: 'pointer' }}
             onClick={handleLikeReply}
           >
-            Thích {likeCount > 0 && `(${likeCount})`}
+            Thích {likeCount > 0 && `(${formatNumber(likeCount)})`}
           </span>
           {isReplyAuthor && (
             <button style={{ background: 'none', border: 'none', padding: 0, color: 'inherit', fontWeight: 'inherit', cursor: 'pointer' }} onClick={onDelete}>

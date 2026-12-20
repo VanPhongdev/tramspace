@@ -1,0 +1,61 @@
+:root {
+    /* ============ COLOR ============ */
+    --color-ink: #16191C;
+    --color-ink-soft: #6B7280;
+    --color-surface: #FCFCFB;
+    --color-surface-alt: #F3F4F2;
+    --color-accent: #14B8A6;
+    --color-accent-ink: #0B7A70;
+
+    /* Semantic */
+    --color-success: #059669;
+    --color-success-bg: #d1fae5;
+    --color-warning: #d97706;
+    --color-warning-bg: #fef3c7;
+    --color-error: #ba1a1a;
+    --color-error-bg: #ffebee;
+
+    /* ============ TYPOGRAPHY ============ */
+    --font-family-base: 'Inter', sans-serif;
+
+    --text-xs: 12px;
+    --text-sm: 14px;
+    --text-base: 16px;
+    --text-lg: 18px;
+    --text-xl: 20px;
+    --text-2xl: 24px;
+
+    --font-weight-regular: 400;
+    --font-weight-medium: 500;
+    --font-weight-semibold: 600;
+    --font-weight-bold: 700;
+
+    /* ============ SPACING (bội số của 4) ============ */
+    --space-2: 2px;
+    --space-4: 4px;
+    --space-8: 8px;
+    --space-12: 12px;
+    --space-16: 16px;
+    --space-20: 20px;
+    --space-24: 24px;
+    --space-32: 32px;
+
+    /* ============ RADIUS ============ */
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 14px;
+    --radius-full: 9999px;
+
+    /* ============ SHADOW / ELEVATION ============ */
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+    --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
+    --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.12);
+    --shadow-primary: 0 4px 16px rgba(20, 184, 166, 0.25);
+
+    /* ============ TRANSITIONS ============ */
+    --transition-fast: 0.15s ease;
+    --transition-base: 0.2s ease;
+
+    /* ============ LAYOUT ============ */
+    --layout-feed-max-width: 600px;
+}

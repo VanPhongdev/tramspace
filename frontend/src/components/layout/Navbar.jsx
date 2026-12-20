@@ -1,7 +1,9 @@
 import { useState, useRef, useEffect } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import api from '../../lib/api.js';
-import UserAvatar from '../UserAvatar.jsx';
+import Avatar from '../ui/Avatar/Avatar.jsx';
+import Button from '../ui/Button/Button.jsx';
+import Input from '../ui/Input/Input.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 
 /* ─── Navigation items ─────────────────────────────────────────── */
@@ -13,13 +15,7 @@ const NAV_ITEMS = [
   { to: '/events',    icon: 'event',         iconFill: 'event',         label: 'Sự kiện'    },
 ];
 
-const getInitials = (name) => {
-  if (!name) return '??'
-  const parts = name.trim().split(/\s+/)
-  return parts.length === 1
-    ? parts[0].slice(0, 2).toUpperCase()
-    : (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
-}
+// 
 
 /* ─── Navbar Component ─────────────────────────────────────────── */
 export default function Navbar() {
@@ -67,15 +63,14 @@ export default function Navbar() {
           TramSpace
         </NavLink>
 
-        <div className="navbar-search-wrap">
-          <span className="material-symbols-outlined navbar-search-icon">search</span>
-          <input
-            className="navbar-search-input"
-            type="text"
+        <div style={{ width: 260 }}>
+          <Input
+            leftIcon="search"
             placeholder="Tìm kiếm xu hướng, mọi người hoặc nhóm..."
             value={searchValue}
             onChange={(e) => setSearchValue(e.target.value)}
             aria-label="Tìm kiếm"
+            style={{ borderRadius: 'var(--radius-full)', backgroundColor: 'var(--color-surface-alt)', border: 'none' }}
           />
         </div>
       </div>
@@ -102,17 +97,19 @@ export default function Navbar() {
       {/* ── RIGHT: Actions + Avatar ───────────────────────────── */}
       <div className="navbar-right">
         {/* Messages */}
-        <button className="navbar-action-btn" title="Tin nhắn" aria-label="Tin nhắn">
-          <svg viewBox="0 0 36 36" fill="currentColor" height="20" width="20">
-            <path d="M18 4C10.268 4 4 9.873 4 17.118c0 4.12 2.052 7.794 5.253 10.222.259.197.435.485.492.81l.666 3.791c.145.827 1.054 1.258 1.77.838l4.13-2.428a1.218 1.218 0 0 1 .918-.124 14.618 14.618 0 0 0 2.766.216c7.732 0 14-5.872 14-13.113C34 9.873 27.732 4 18 4zm3.932 17.534-3.526-3.766a1.25 1.25 0 0 0-1.742-.14l-4.717 3.655c-.752.583-1.73-.284-1.238-1.096l3.968-6.529a1.25 1.25 0 0 1 1.742-.423l3.526 3.766a1.25 1.25 0 0 0 1.742.14l4.717-3.655c.752-.583 1.73.284 1.238 1.096l-3.968 6.529a1.25 1.25 0 0 1-1.742.423z"/>
-          </svg>
+        <div style={{ position: 'relative', display: 'flex' }}>
+          <Button variant="ghost" title="Tin nhắn" aria-label="Tin nhắn" style={{ width: 44, height: 44, borderRadius: 'var(--radius-full)', padding: 0 }}>
+            <svg viewBox="0 0 36 36" fill="currentColor" height="24" width="24">
+              <path d="M18 4C10.268 4 4 9.873 4 17.118c0 4.12 2.052 7.794 5.253 10.222.259.197.435.485.492.81l.666 3.791c.145.827 1.054 1.258 1.77.838l4.13-2.428a1.218 1.218 0 0 1 .918-.124 14.618 14.618 0 0 0 2.766.216c7.732 0 14-5.872 14-13.113C34 9.873 27.732 4 18 4zm3.932 17.534-3.526-3.766a1.25 1.25 0 0 0-1.742-.14l-4.717 3.655c-.752.583-1.73-.284-1.238-1.096l3.968-6.529a1.25 1.25 0 0 1 1.742-.423l3.526 3.766a1.25 1.25 0 0 0 1.742.14l4.717-3.655c.752-.583 1.73.284 1.238 1.096l-3.968 6.529a1.25 1.25 0 0 1-1.742.423z"/>
+            </svg>
+          </Button>
           <span className="navbar-badge" aria-label="3 tin nhắn chưa đọc">3</span>
-        </button>
+        </div>
 
         {/* Notifications */}
-        <button className="navbar-action-btn" title="Thông báo" aria-label="Thông báo">
-          <span className="material-symbols-outlined">notifications</span>
-        </button>
+        <Button variant="ghost" title="Thông báo" aria-label="Thông báo" style={{ width: 44, height: 44, borderRadius: 'var(--radius-full)', padding: 0 }}>
+          <span className="material-symbols-outlined" style={{ fontSize: 24 }}>notifications</span>
+        </Button>
 
         {/* Avatar + Dropdown */}
         <div className="navbar-avatar-wrap" ref={dropdownRef}>
@@ -122,15 +119,14 @@ export default function Navbar() {
             aria-haspopup="true"
             aria-expanded={dropdownOpen}
             aria-label="Menu tài khoản"
+            style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)', background: dropdownOpen ? 'var(--color-surface-alt)' : 'transparent', border: 'none', padding: 'var(--space-4) var(--space-8) var(--space-4) var(--space-4)', borderRadius: 'var(--radius-full)', cursor: 'pointer', transition: 'background var(--transition-fast)' }}
           >
-          <div className="navbar-avatar-img">
-              <UserAvatar
-                avatarUrl={user?.avatarUrl}
-                initials={getInitials(user?.displayName || user?.email)}
-                color="#006b5f"
-                size={36}
-              />
-            </div>
+            <Avatar
+              src={user?.avatarUrl}
+              name={user?.name || user?.displayName || user?.email || 'User'}
+              id={user?.id}
+              size="sm"
+            />
             <span className="material-symbols-outlined navbar-avatar-chevron">
               expand_more
             </span>
@@ -141,12 +137,11 @@ export default function Navbar() {
             <div className="navbar-dropdown" role="menu">
               {/* User info */}
               <div className="navbar-dropdown-user">
-                <UserAvatar
-                  avatarUrl={user?.avatarUrl}
-                  initials={getInitials(user?.displayName || user?.email)}
-                  color="#006b5f"
-                  size={44}
-                  className="navbar-dropdown-avatar"
+                <Avatar
+                  src={user?.avatarUrl}
+                  name={user?.name || user?.displayName || user?.email || 'User'}
+                  id={user?.id}
+                  size="md"
                 />
                 <div>
                   <p className="navbar-dropdown-name">{user?.displayName || user?.email || 'Người dùng'}</p>

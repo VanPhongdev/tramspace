@@ -156,26 +156,12 @@ export const updateUsername = async (userId, newUsername) => {
   })
 }
 
-export const uploadAvatar = async (userId, fileBuffer) => {
-  const result = await new Promise((resolve, reject) => {
-    cloudinary.v2.uploader.upload_stream(
-      { folder: 'tramspace/avatars', transformation: [{ width: 200, height: 200, crop: 'fill' }] },
-      (err, res) => err ? reject(err) : resolve(res)
-    ).end(fileBuffer)
-  })
-  // Chỉ cập nhật URL mới, không xóa ảnh cũ (việc xóa ảnh là thao tác riêng biệt)
-  return updateProfile(userId, { avatarUrl: result.secure_url })
+export const uploadAvatar = async (userId, imageUrl) => {
+  return updateProfile(userId, { avatarUrl: imageUrl })
 }
 
-export const uploadCover = async (userId, fileBuffer) => {
-  const result = await new Promise((resolve, reject) => {
-    cloudinary.v2.uploader.upload_stream(
-      { folder: 'tramspace/covers', transformation: [{ width: 1920, height: 1080, crop: 'fill' }] },
-      (err, res) => err ? reject(err) : resolve(res)
-    ).end(fileBuffer)
-  })
-  // Chỉ cập nhật URL mới, không xóa ảnh cũ (việc xóa ảnh là thao tác riêng biệt)
-  return updateProfile(userId, { coverUrl: result.secure_url })
+export const uploadCover = async (userId, imageUrl) => {
+  return updateProfile(userId, { coverUrl: imageUrl })
 }
 
 export const followUser = async (followerId, followingId) => {

@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import PageTransition from '../components/PageTransition';
 import AuthVisual from '../components/auth/AuthVisual';
-import InputField from '../components/auth/InputField';
 import SocialAuthButtons from '../components/auth/SocialAuthButtons';
 import { useAuth } from '../context/AuthContext';
+import Input from '../components/ui/Input/Input';
+import Button from '../components/ui/Button/Button';
 
 export default function LoginPage() {
   const [form, setForm] = useState({ email: '', password: '', remember: false });
@@ -41,7 +42,7 @@ export default function LoginPage() {
             const userData = await api.getMe();
             setUser(userData);
           } catch (e) {
-            console.error('Failed to fetch user after login', e);
+            console.error('Không thể lấy thông tin người dùng sau khi đăng nhập', e);
           }
           setIsSubmitting(false)
           navigate('/')
@@ -54,7 +55,7 @@ export default function LoginPage() {
             ))
             setErrorMessage(null)
           } else {
-            const msg = err?.response?.data?.message || err?.response?.data?.error || 'Lỗi khi đăng nhập'
+            const msg = err?.response?.data?.message || err?.response?.data?.error || 'Tài khoản hoặc mật khẩu không đúng'
             setErrorMessage(msg)
           }
           setIsSubmitting(false)
@@ -74,68 +75,69 @@ export default function LoginPage() {
           <div className="auth-form-wrapper">
 
             {/* Header */}
-            <div className="auth-header">
-              <h2>Chào mừng trở lại</h2>
-              <p>Đăng nhập để tiếp tục hành trình của bạn trên TramSpace.</p>
+            <div style={{ marginBottom: 'var(--space-32)', textAlign: 'center' }}>
+              <h2 style={{ fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-bold)', color: 'var(--color-ink)', marginBottom: 'var(--space-8)' }}>
+                Chào mừng trở lại
+              </h2>
+              <p style={{ fontSize: 'var(--text-base)', color: 'var(--color-ink-soft)' }}>
+                Đăng nhập để tiếp tục hành trình của bạn trên TramSpace.
+              </p>
             </div>
 
             {/* Form */}
             <form
               onSubmit={handleSubmit}
-              style={{ display: 'flex', flexDirection: 'column', gap: 24 }}
+              style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-20)' }}
             >
-              <div className="input-group">
-                <InputField
-                  id="email"
-                  label="Địa chỉ Email"
-                  type="email"
-                  placeholder="email@tramspace.com"
-                  icon="mail"
-                  value={form.email}
-                  onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
-                  required
-                  variant="login"
-                />
-                {errors.email && (
-                  <div style={{ color: '#b91c1c', marginTop: 4 }}>{errors.email}</div>
-                )}
-              </div>
+              <Input
+                id="email"
+                label="Địa chỉ Email"
+                type="email"
+                placeholder="email@tramspace.com"
+                leftIcon="mail"
+                value={form.email}
+                onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
+                required
+                error={errors.email}
+              />
 
-              <div className="input-group">
-                <InputField
-                  id="password"
-                  label="Mật khẩu"
-                  type="password"
-                  placeholder="••••••••"
-                  icon="lock"
-                  value={form.password}
-                  onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))}
-                  required
-                  variant="login"
-                />
-                {errors.password && (
-                  <div style={{ color: '#b91c1c', marginTop: 4 }}>{errors.password}</div>
-                )}
-              </div>
+              <Input
+                id="password"
+                label="Mật khẩu"
+                type="password"
+                placeholder="••••••••"
+                leftIcon="lock"
+                value={form.password}
+                onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))}
+                required
+                error={errors.password}
+              />
 
-              <div className="login-options">
-                <label className="remember-label">
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', cursor: 'pointer' }}>
                   <input
                     type="checkbox"
                     checked={form.remember}
                     onChange={(e) => setForm((p) => ({ ...p, remember: e.target.checked }))}
+                    style={{ accentColor: 'var(--color-accent)', width: 16, height: 16 }}
                   />
-                  <span>Ghi nhớ đăng nhập</span>
+                  <span style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-medium)', color: 'var(--color-ink-soft)' }}>
+                    Ghi nhớ đăng nhập
+                  </span>
                 </label>
-                <a className="forgot-link" href="#">Quên mật khẩu?</a>
+                <a href="#" style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-medium)', color: 'var(--color-accent)', textDecoration: 'none' }}>
+                  Quên mật khẩu?
+                </a>
               </div>
 
-              <button type="submit" className="btn-primary" disabled={isSubmitting}>
-                {isSubmitting ? 'Đang đăng nhập...' : 'Đăng nhập'}
-              </button>
+              <Button type="submit" variant="primary" fullWidth isLoading={isSubmitting}>
+                Đăng nhập
+              </Button>
 
               {errorMessage && (
-                <div style={{ color: '#b91c1c', marginTop: 8 }}>{errorMessage}</div>
+                <div style={{ color: 'var(--color-error)', fontSize: 'var(--text-sm)', textAlign: 'center' }}>
+                  {errorMessage}
+                </div>
               )}
             </form>
 
@@ -143,9 +145,9 @@ export default function LoginPage() {
             <SocialAuthButtons label="đăng nhập với" />
 
             {/* Footer */}
-            <div className="auth-footer">
+            <div style={{ marginTop: 'var(--space-32)', textAlign: 'center', fontSize: 'var(--text-base)', color: 'var(--color-ink-soft)' }}>
               Chưa có tài khoản?{' '}
-              <Link to="/register">Tạo tài khoản mới</Link>
+              <Link to="/register" style={{ color: 'var(--color-accent)', fontWeight: 'var(--font-weight-bold)', textDecoration: 'none' }}>Tạo tài khoản mới</Link>
             </div>
 
           </div>

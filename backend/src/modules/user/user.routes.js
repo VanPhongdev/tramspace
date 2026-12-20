@@ -2,7 +2,6 @@ import { Router } from 'express'
 import { authenticate, softAuthenticate } from '../../middlewares/auth.middleware.js'
 import { validate } from '../../middlewares/validate.middleware.js'
 import { updateProfileSchema, updateUsernameSchema } from '../auth/auth.schema.js'
-import upload from '../../middlewares/upload.middleware.js'
 import {
   getProfileHandler,
   updateProfileHandler,
@@ -31,11 +30,11 @@ router.patch('/me/username', authenticate, validate(updateUsernameSchema), updat
 
 // POST /api/users/me/avatar — upload ảnh đại diện
 // upload.single('avatar') là multer middleware — nhận file từ form-data field 'avatar'
-router.post('/me/avatar', authenticate, upload.single('avatar'), uploadAvatarHandler)
+router.post('/me/avatar', authenticate, uploadAvatarHandler)
 
 // POST /api/users/me/cover — upload ảnh bìa
 // upload.single('cover') là multer middleware — nhận file từ form-data field 'cover'
-router.post('/me/cover', authenticate, upload.single('cover'), uploadCoverHandler)
+router.post('/me/cover', authenticate, uploadCoverHandler)
 
 // POST /api/users/:id/follow
 router.post('/:id/follow', authenticate, followUserHandler)

@@ -106,18 +106,16 @@ export function useEditProfileForm(currentUser, isOpen, onUpdated, onClose) {
 
             // 2. Avatar — upload riêng nếu có file mới
             if (avatarFile) {
-                const fd = new FormData();
-                fd.append('avatar', avatarFile);
-                const avatarResult = await api._raw.post('/api/users/me/avatar', fd);
-                updatedUser = { ...updatedUser, ...(avatarResult.data?.data ?? {}) };
+                const uploadData = await api.uploadImageToCloudinary(avatarFile, 'tramspace/avatars');
+                const avatarResult = await api.updateAvatar(uploadData);
+                updatedUser = { ...updatedUser, ...(avatarResult ?? {}) };
             }
 
             // 2b. Cover — upload riêng nếu có file mới
             if (coverFile) {
-                const fd = new FormData();
-                fd.append('cover', coverFile);
-                const coverResult = await api._raw.post('/api/users/me/cover', fd);
-                updatedUser = { ...updatedUser, ...(coverResult.data?.data ?? {}) };
+                const uploadData = await api.uploadImageToCloudinary(coverFile, 'tramspace/covers');
+                const coverResult = await api.updateCover(uploadData);
+                updatedUser = { ...updatedUser, ...(coverResult ?? {}) };
             }
 
             // 3. Profile — chỉ gửi fields đã thay đổi và có giá trị hợp lệ

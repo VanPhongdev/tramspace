@@ -43,6 +43,8 @@ model User {
   refreshTokens    RefreshToken[]
   savedPosts       SavedPost[]
 
+  @@index([followersCount(sort: Desc)], map: "idx_users_followers_count")
+  @@index([updatedAt(sort: Desc)], map: "idx_users_updated_at")
   @@map("users")
 }
 
@@ -90,6 +92,7 @@ model Post {
 
   @@index([userId], map: "idx_posts_user")
   @@index([createdAt(sort: Desc)], map: "idx_posts_created_at")
+  @@index([isDeleted, visibility], map: "idx_posts_deleted_visibility")
   @@map("posts")
 }
 

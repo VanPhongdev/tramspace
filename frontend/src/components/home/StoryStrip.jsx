@@ -2,7 +2,7 @@
  * StoryStrip — thanh story cuộn ngang.
  * Props: stories — array từ /api/stories/feed
  */
-export default function StoryStrip({ stories = [] }) {
+export default function StoryStrip() {
   return (
     <div className="story-strip">
       {/* Nút thêm story của bạn */}

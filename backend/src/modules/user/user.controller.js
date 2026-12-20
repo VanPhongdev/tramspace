@@ -47,24 +47,20 @@ export const updateUsernameHandler = async (req, res, next) => {
 // POST /api/users/me/avatar
 export const uploadAvatarHandler = async (req, res, next) => {
   try {
-    // req.file được set bởi multer middleware
-    if (!req.file) {
-      return res.status(400).json({ success: false, message: 'Vui lòng chọn ảnh' })
-    }
-    // req.file.buffer là nội dung file dạng binary trong RAM
-    const user = await userService.uploadAvatar(req.user.userId, req.file.buffer)
-    res.json({ success: true, data: user })
+    const { imageUrl } = req.body;
+    if (!imageUrl) return res.status(400).json({ success: false, message: 'Vui lòng cung cấp URL ảnh' });
+    const user = await userService.uploadAvatar(req.user.userId, imageUrl);
+    res.json({ success: true, data: user });
   } catch (err) { next(err) }
 }
 
 // POST /api/users/me/cover
 export const uploadCoverHandler = async (req, res, next) => {
   try {
-    if (!req.file) {
-      return res.status(400).json({ success: false, message: 'Vui lòng chọn ảnh' })
-    }
-    const user = await userService.uploadCover(req.user.userId, req.file.buffer)
-    res.json({ success: true, data: user })
+    const { imageUrl } = req.body;
+    if (!imageUrl) return res.status(400).json({ success: false, message: 'Vui lòng cung cấp URL ảnh' });
+    const user = await userService.uploadCover(req.user.userId, imageUrl);
+    res.json({ success: true, data: user });
   } catch (err) { next(err) }
 }
 

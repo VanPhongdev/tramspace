@@ -10,6 +10,7 @@ import homeRoutes from './modules/home/home.routes.js';
 import postsRoutes from './modules/posts/posts.routes.js';
 import commentsRoutes from './modules/comments/comments.routes.js';
 import friendsRoutes from './modules/friends/friends.routes.js';
+import uploadRoutes from './modules/upload/upload.routes.js';
 import { errorHandler } from './middlewares/error.middleware.js';
 import { globalLimiter } from './middlewares/rateLimit.middleware.js';
 
@@ -51,6 +52,7 @@ app.use('/api/home', homeRoutes);
 app.use('/api/posts', postsRoutes);
 app.use('/api/comments', commentsRoutes);
 app.use('/api/friends', friendsRoutes);
+app.use('/api/upload', uploadRoutes);
 
 app.get('/health', (_, res) => {
   res.json({ status: 'ok' });

@@ -1,0 +1,115 @@
+/* Bám sát DESIGN_SYSTEM.md */
+
+.ui-input-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: 100%;
+}
+
+/* Label */
+.ui-input-label {
+  font-family: var(--font-family-base);
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-ink);
+  transition: color var(--transition-fast);
+}
+.ui-input-label--error {
+  color: var(--color-error);
+}
+
+/* Container bọc input và icon */
+.ui-input-container {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+/* Input chính */
+.ui-input-field {
+  width: 100%;
+  font-family: var(--font-family-base);
+  font-size: var(--text-base);
+  color: var(--color-ink);
+  background-color: var(--color-surface);
+  
+  /* Chuẩn hóa từ design system: radius md, border 1.5px ink-soft */
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--color-ink-soft);
+  opacity: 0.8; /* Làm mờ viền chuẩn */
+  
+  padding: var(--space-12) var(--space-16);
+  transition: all var(--transition-fast);
+  outline: none;
+}
+
+/* Focus state: Bắt buộc hiện rõ */
+.ui-input-field:focus-visible {
+  opacity: 1;
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.15); /* Accent mờ làm halo */
+  background-color: var(--color-surface);
+}
+
+.ui-input-field:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  background-color: var(--color-surface-alt);
+}
+
+.ui-input-field::placeholder {
+  color: var(--color-ink-soft);
+  opacity: 0.7;
+}
+
+/* Padding bù khi có icon */
+.ui-input-field--has-left {
+  padding-left: var(--space-32); /* Cần chừa khoảng trống cho icon */
+}
+.ui-input-field--has-right {
+  padding-right: var(--space-32);
+}
+
+/* Error State */
+.ui-input-field--error {
+  border-color: var(--color-error);
+  background-color: var(--color-error-bg);
+  opacity: 1;
+}
+.ui-input-field--error:focus-visible {
+  border-color: var(--color-error);
+  box-shadow: 0 0 0 3px rgba(186, 26, 26, 0.15);
+}
+
+/* Icon */
+.ui-input-icon {
+  position: absolute;
+  color: var(--color-ink-soft);
+  font-size: 20px;
+  pointer-events: none;
+}
+.ui-input-icon--left {
+  left: var(--space-12);
+}
+.ui-input-icon--right {
+  right: var(--space-12);
+}
+.ui-input-container:focus-within .ui-input-icon {
+  color: var(--color-accent);
+}
+.ui-input-field--error + .ui-input-icon {
+  color: var(--color-error);
+}
+
+/* Helper text / Error msg */
+.ui-input-helper {
+  font-family: var(--font-family-base);
+  font-size: var(--text-xs);
+  color: var(--color-ink-soft);
+  margin-top: 2px;
+}
+.ui-input-helper--error {
+  color: var(--color-error);
+  font-weight: var(--font-weight-medium);
+}

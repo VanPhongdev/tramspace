@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import PageTransition from '../components/PageTransition';
 import AuthVisual from '../components/auth/AuthVisual';
-import InputField from '../components/auth/InputField';
 import SocialAuthButtons from '../components/auth/SocialAuthButtons';
 import { useToast } from '../context/ToastContext';
+import Input from '../components/ui/Input/Input';
+import Button from '../components/ui/Button/Button';
 
 export default function RegisterPage() {
   const [form, setForm] = useState({
@@ -108,14 +109,16 @@ export default function RegisterPage() {
           <div className="auth-form-wrapper">
 
             {/* Mobile brand */}
-            <div className="mobile-brand">
-              <h1>TramSpace</h1>
+            <div style={{ display: 'block', marginBottom: 'var(--space-32)' }} className="hide-on-desktop">
+              <h1 style={{ fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-bold)', color: 'var(--color-accent)' }}>TramSpace</h1>
             </div>
 
             {/* Header */}
-            <header className="auth-header" style={{ textAlign: 'left', marginBottom: 28 }}>
-              <h2>Tạo tài khoản của bạn</h2>
-              <p>
+            <header style={{ textAlign: 'left', marginBottom: 'var(--space-32)' }}>
+              <h2 style={{ fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-bold)', color: 'var(--color-ink)', marginBottom: 'var(--space-8)' }}>
+                Tạo tài khoản của bạn
+              </h2>
+              <p style={{ fontSize: 'var(--text-base)', color: 'var(--color-ink-soft)' }}>
                 Tham gia cùng hàng ngàn người đang chia sẻ khoảnh khắc
                 và xây dựng cộng đồng.
               </p>
@@ -124,53 +127,53 @@ export default function RegisterPage() {
             {/* Form */}
             <form
               onSubmit={handleSubmit}
-              style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
+              style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-16)' }}
             >
               {/* Full Name */}
-              <div className="input-group">
-                <label htmlFor="fullName">Họ và tên</label>
-                <div className="input-wrapper">
-                  <input
-                    id="fullName"
-                    type="text"
-                    placeholder="Nguyễn Văn A"
-                    className="input-field register-input"
-                    value={form.fullName}
-                    onChange={(e) => setForm((p) => ({ ...p, fullName: e.target.value }))}
-                    required
-                  />
-                </div>
-                {errors.fullName && (
-                  <div style={{ color: '#b91c1c', marginTop: 4 }}>{errors.fullName}</div>
-                )}
-              </div>
+              <Input
+                id="fullName"
+                label="Họ và tên"
+                type="text"
+                placeholder="Nguyễn Văn A"
+                value={form.fullName}
+                onChange={(e) => setForm((p) => ({ ...p, fullName: e.target.value }))}
+                required
+                error={errors.fullName}
+              />
 
               {/* Date of Birth */}
-              <div className="input-group">
-                <label htmlFor="dob">Ngày sinh</label>
-                <div className="input-wrapper">
-                  <input
-                    id="dob"
-                    type="date"
-                    className="input-field register-input"
-                    value={form.dob}
-                    max={today}
-                    onChange={(e) => setForm((p) => ({ ...p, dob: e.target.value }))}
-                    required
-                  />
-                </div>
-                {errors.dob && (
-                  <div style={{ color: '#b91c1c', marginTop: 4 }}>{errors.dob}</div>
-                )}
-              </div>
+              <Input
+                id="dob"
+                label="Ngày sinh"
+                type="date"
+                value={form.dob}
+                max={today}
+                onChange={(e) => setForm((p) => ({ ...p, dob: e.target.value }))}
+                required
+                error={errors.dob}
+              />
 
               {/* Gender */}
-              <div className="input-group">
-                <label htmlFor="gender">Giới tính</label>
-                <div className="input-wrapper">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', width: '100%' }}>
+                <label htmlFor="gender" style={{ fontFamily: 'var(--font-family-base)', fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-medium)', color: errors.gender ? 'var(--color-error)' : 'var(--color-ink)' }}>
+                  Giới tính
+                </label>
+                <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
                   <select
                     id="gender"
-                    className="input-field register-input"
+                    style={{
+                      width: '100%',
+                      fontFamily: 'var(--font-family-base)',
+                      fontSize: 'var(--text-base)',
+                      color: 'var(--color-ink)',
+                      backgroundColor: errors.gender ? 'var(--color-error-bg)' : 'var(--color-surface)',
+                      borderRadius: 'var(--radius-md)',
+                      border: errors.gender ? '1.5px solid var(--color-error)' : '1.5px solid var(--color-ink-soft)',
+                      opacity: errors.gender ? 1 : 0.8,
+                      padding: 'var(--space-12) var(--space-16)',
+                      appearance: 'none',
+                      outline: 'none',
+                    }}
                     value={form.gender}
                     onChange={(e) => setForm((p) => ({ ...p, gender: e.target.value }))}
                     required
@@ -183,21 +186,22 @@ export default function RegisterPage() {
                   <span
                     className="material-symbols-outlined"
                     style={{
-                      position: 'absolute', right: 16, top: '50%',
-                      transform: 'translateY(-50%)',
-                      pointerEvents: 'none', color: '#6c7a77',
+                      position: 'absolute', right: 'var(--space-16)', pointerEvents: 'none', 
+                      color: errors.gender ? 'var(--color-error)' : 'var(--color-ink-soft)'
                     }}
                   >
                     expand_more
                   </span>
                 </div>
                 {errors.gender && (
-                  <div style={{ color: '#b91c1c', marginTop: 4 }}>{errors.gender}</div>
+                  <span style={{ fontFamily: 'var(--font-family-base)', fontSize: 'var(--text-xs)', color: 'var(--color-error)', fontWeight: 'var(--font-weight-medium)', marginTop: 2 }}>
+                    {errors.gender}
+                  </span>
                 )}
               </div>
 
               {/* Email */}
-              <InputField
+              <Input
                 id="email"
                 label="Địa chỉ Email"
                 type="email"
@@ -205,14 +209,11 @@ export default function RegisterPage() {
                 value={form.email}
                 onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
                 required
-                variant="register"
+                error={errors.email}
               />
-              {errors.email && (
-                <div style={{ color: '#b91c1c', marginTop: 4 }}>{errors.email}</div>
-              )}
 
               {/* Password */}
-              <InputField
+              <Input
                 id="password"
                 label="Mật khẩu"
                 type="password"
@@ -220,14 +221,11 @@ export default function RegisterPage() {
                 value={form.password}
                 onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))}
                 required
-                variant="register"
+                error={errors.password}
               />
-              {errors.password && (
-                <div style={{ color: '#b91c1c', marginTop: 4 }}>{errors.password}</div>
-              )}
 
               {/* Confirm Password */}
-              <InputField
+              <Input
                 id="confirmPassword"
                 label="Xác nhận mật khẩu"
                 type="password"
@@ -235,46 +233,44 @@ export default function RegisterPage() {
                 value={form.confirmPassword}
                 onChange={(e) => setForm((p) => ({ ...p, confirmPassword: e.target.value }))}
                 required
-                variant="register"
+                error={errors.confirmPassword}
               />
-              {errors.confirmPassword && (
-                <div style={{ color: '#b91c1c', marginTop: 4 }}>{errors.confirmPassword}</div>
-              )}
 
               {/* Terms */}
-              <label className="terms-label">
+              <label style={{ display: 'flex', alignItems: 'flex-start', gap: 'var(--space-12)', cursor: 'pointer', marginTop: 'var(--space-8)' }}>
                 <input
                   type="checkbox"
                   checked={form.terms}
                   onChange={(e) => setForm((p) => ({ ...p, terms: e.target.checked }))}
+                  style={{ accentColor: 'var(--color-accent)', width: 18, height: 18, flexShrink: 0, marginTop: 2 }}
                 />
-                <span>
+                <span style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-medium)', color: 'var(--color-ink-soft)', lineHeight: 1.5 }}>
                   Tôi đồng ý với{' '}
-                  <a href="#">Điều khoản</a>
+                  <a href="#" style={{ color: 'var(--color-accent)', fontWeight: 'var(--font-weight-bold)', textDecoration: 'none' }}>Điều khoản</a>
                   {' & '}
-                  <a href="#">Chính sách bảo mật</a>.
+                  <a href="#" style={{ color: 'var(--color-accent)', fontWeight: 'var(--font-weight-bold)', textDecoration: 'none' }}>Chính sách bảo mật</a>.
                 </span>
               </label>
               {errors.terms && (
-                <div style={{ color: '#b91c1c', marginTop: 4 }}>{errors.terms}</div>
+                <div style={{ color: 'var(--color-error)', fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-medium)' }}>{errors.terms}</div>
               )}
 
               {/* Submit */}
-              <button type="submit" className="btn-primary" style={{ marginTop: 24 }} disabled={isSubmitting}>
-                {isSubmitting ? 'Đang gửi...' : 'Tạo tài khoản'}
-              </button>
+              <Button type="submit" variant="primary" fullWidth isLoading={isSubmitting} style={{ marginTop: 'var(--space-12)' }}>
+                Tạo tài khoản
+              </Button>
 
               {errorMessage && (
-                <div style={{ color: '#b91c1c', marginTop: 8 }}>{errorMessage}</div>
+                <div style={{ color: 'var(--color-error)', marginTop: 'var(--space-8)', fontSize: 'var(--text-sm)', textAlign: 'center' }}>{errorMessage}</div>
               )}
 
               {/* Social */}
               <SocialAuthButtons label="tiếp tục với" />
 
               {/* Footer */}
-              <div className="auth-footer" style={{ marginTop: 16 }}>
+              <div style={{ marginTop: 'var(--space-24)', textAlign: 'center', fontSize: 'var(--text-base)', color: 'var(--color-ink-soft)' }}>
                 Đã có tài khoản?{' '}
-                <Link to="/login">Đăng nhập</Link>
+                <Link to="/login" style={{ color: 'var(--color-accent)', fontWeight: 'var(--font-weight-bold)', textDecoration: 'none' }}>Đăng nhập</Link>
               </div>
             </form>
           </div>
