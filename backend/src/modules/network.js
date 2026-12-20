@@ -151,7 +151,7 @@ export async function network(tx, { n, id, viewer: u, data: d, req, query: q, ta
         data: { groupId: id, userId: u, role: 'MEMBER', state: row.mode === 'OPEN' ? 'ACTIVE' : 'PENDING' },
       })
     )
-  if(!me)throw missing()
+  if (!me) throw missing()
   if (me.role === 'OWNER' && n === 103) throw deny()
   if (n === 103) {
     await tx.membership.delete({ where: { id: me.id } })

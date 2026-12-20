@@ -125,7 +125,7 @@ for (const [n, method, path, tag] of routes) {
           .parse((n === 88 && data.clientId) || req.get('Idempotency-Key'))
         output = await receipts.run({ ...ctx, header }, run)
       } else output = await (paged ? pages.run(pg, run) : run())
-      if (res.headersSent) return
+      if (res.headersSent || res.destroyed) return
       if (viewer && [22, 29, 30, 31, 32, 37, 39, 40, 41, 53, 64, 65, 72, 103, 105, 117, 120].includes(n)) {
         const { invalidate } = await import('./modules/mailbox.js')
         await invalidate(db, ctx, output).catch(() => console.error('sync_unavailable'))

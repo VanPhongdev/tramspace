@@ -349,7 +349,7 @@ const fields = {
   Conversation: 'id peer unread readThrough',
   Message: 'id senderId conversationId seq text createdAt resourceRef?',
   Presence: 'id online',
-  Sync: 'throughSeq reset',
+  Sync: 'throughSeq reset changes hasMore?',
   OAuthStart: 'url',
   Story: 'id owner caption audience expiresAt assetId? clipId?',
   AssetStatus: 'id state mime',
@@ -393,6 +393,7 @@ const fields = {
 const typeOf = (k) =>
   [
     'presence',
+    'hasMore',
     'reset',
     'online',
     'closed',
@@ -423,7 +424,7 @@ const typeOf = (k) =>
           'self',
         ].includes(k)
       ? 'object'
-      : ['roles', 'identities', 'links', 'assets', 'reservations', 'actions'].includes(k)
+      : ['changes', 'roles', 'identities', 'links', 'assets', 'reservations', 'actions'].includes(k)
         ? 'array'
         : [
               'seq',
@@ -495,7 +496,7 @@ for (const [n, method, path, dto] of routes) {
     : [2, 3].includes(n)
       ? ['X-CSRF-Token', 'Origin']
       : [])
-    params.push({ name, in: 'header', required: true, schema: { type: 'string' } })
+    params.push({ name, in: 'header', required: n !== 88, schema: { type: 'string' } })
   const input = json(body(n, false))
   const ref = { $ref: '#/components/schemas/' + dto.replace('[]', '') }
   const op = {

@@ -54,7 +54,18 @@ async function project(tx, u, row) {
   }
 }
 export async function mailbox(tx, { n, viewer: u, id, data: d, query: q, take }) {
-  if (n === 97) return sync(tx, u, Number(q.afterSeq ?? q.after ?? 0))
+  if (n === 97) {
+    const after = Number(q.afterSeq ?? q.after ?? 0)
+    const state = await sync(tx, u, after)
+    if (state.reset) return { ...state, changes: [] }
+    const rows = await tx.signal.findMany({
+      where: { recipientId: u, createdAt: { gt: recent() }, seq: { gt: after, lte: state.throughSeq } },
+      select: { seq: true, topic: true },
+      orderBy: { seq: 'asc' },
+      take: 101,
+    })
+    return { ...state, changes: rows.slice(0, 100), hasMore: rows.length > 100 }
+  }
   if (n === 90) {
     const rows = await tx.user.findMany(
       windowed({

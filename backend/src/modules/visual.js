@@ -146,7 +146,11 @@ async function stream(req, res, id, u) {
     .set({ 'Accept-Ranges': 'bytes', 'Cross-Origin-Resource-Policy': 'same-site' })
   for (const h of ['content-length', 'content-range'])
     if (remote.headers.get(h)) res.set(h, remote.headers.get(h))
-  await pipeline(Readable.fromWeb(remote.body), res)
+  try {
+    await pipeline(Readable.fromWeb(remote.body), res)
+  } catch (error) {
+    if (!req.aborted && error.code !== 'ERR_STREAM_PREMATURE_CLOSE') throw error
+  }
 }
 async function removeStory(tx, row) {
   await tx.story.delete({ where: { id: row.id } })
