@@ -31,6 +31,17 @@ export default function LoginPage({ mode }) {
     window.addEventListener('hashchange', consumeLink)
     return () => window.removeEventListener('hashchange', consumeLink)
   }, [reset])
+  const [until, setUntil] = useState(() => Number(sessionStorage.getItem('tram-auth-retry')) || 0)
+  const [now, setNow] = useState(Date.now)
+  const remaining = Math.max(0, Math.ceil((until - now) / 1000))
+  useEffect(() => {
+    if (!until || until <= Date.now()) return
+    const timer = setInterval(() => {
+      setNow(Date.now())
+      if (Date.now() >= until) clearInterval(timer)
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [until])
   const label = {
     login: copy.signIn,
     register: copy.createAccount,
@@ -40,7 +51,7 @@ export default function LoginPage({ mode }) {
   }[mode]
   async function submit(e) {
     e.preventDefault()
-    if (pending) return
+    if (pending || remaining) return
     const data = Object.fromEntries(new FormData(e.currentTarget)),
       { email, password, remember, code, token } = data
     busy(true)
@@ -75,6 +86,15 @@ export default function LoginPage({ mode }) {
         notify(copy.checkYourInbox)
       }
     } catch (err) {
+      if (err.response?.status === 429) {
+        const seconds = Number(err.response.headers?.['retry-after'])
+        if (Number.isFinite(seconds) && seconds > 0) {
+          const end = Date.now() + seconds * 1000
+          sessionStorage.setItem('tram-auth-retry', String(end))
+          setNow(Date.now())
+          setUntil(end)
+        }
+      }
       setError(err)
     } finally {
       busy(false)
@@ -136,7 +156,12 @@ export default function LoginPage({ mode }) {
               inputMode: 'numeric',
               autoComplete: 'one-time-code',
             })}
-            <button type="button" onClick={() => setChallenge(null)}>
+            <p>
+              {t(
+                'Mã có hiệu lực 10 phút. Nhập sai tối đa 5 lần. Mã mới thay thế mã trước.|Codes expire in 10 minutes. Up to 5 incorrect attempts. A new code replaces the previous one.',
+              )}
+            </p>
+            <button type="button" disabled={pending || !!remaining} onClick={() => setChallenge(null)}>
               {t(copy.resendCode)}
             </button>
           </>
@@ -167,8 +192,32 @@ export default function LoginPage({ mode }) {
             {t(copy.rememberMe)}
           </label>
         )}
-        <Failure error={error} />
-        <button className="primary full" disabled={pending}>
+        {reset && (
+          <>
+            <p>
+              {t(
+                'Liên kết có hiệu lực 15 phút. Chỉ dùng thư mới nhất.|Links expire in 15 minutes. Use the latest email only.',
+              )}
+            </p>
+            <Link to="/forgot">{t('Yêu cầu liên kết mới|Request a new link')}</Link>
+          </>
+        )}
+        {(mode === 'forgot' || (verify && !challenge)) && (
+          <p>
+            {t(
+              'Đăng ký, đăng nhập, gửi và xác nhận dùng chung tối đa 10 lượt trong 15 phút. Hãy kiểm tra cả thư rác.|Registration, sign-in, requests and confirmation share up to 10 attempts per 15 minutes. Check spam too.',
+            )}
+          </p>
+        )}
+        {remaining > 0 ? (
+          <p role="timer">
+            {t('Thử lại sau|Try again in')} {Math.floor(remaining / 60)}:
+            {String(remaining % 60).padStart(2, '0')}
+          </p>
+        ) : (
+          <Failure error={error} />
+        )}
+        <button className="primary full" disabled={pending || !!remaining}>
           {pending ? t(copy.working) : t(verify && !challenge ? copy.sendCode : label)}
         </button>
         {login ? (
