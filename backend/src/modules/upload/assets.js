@@ -138,7 +138,7 @@ export async function reconcile() {
       if (['RESERVED', 'READY'].includes(a.state)) await detach(tx, row.id)
     })
 }
-export async function content(viewer, id) {
+async function accessibleAsset(viewer, id) {
   const a = await db.asset.findFirst({
     where: {
       id,
@@ -161,11 +161,13 @@ export async function content(viewer, id) {
     },
   })
   if (!a) throw missing()
-  try {
-    const bytes = await provider.read(a.providerRef)
-    if (!bytes) throw unavailable()
-    return bytes
-  } catch {
-    throw unavailable()
-  }
+  return a
+}
+export async function content(viewer, id) {
+  const a = await accessibleAsset(viewer, id)
+  const bytes = await provider.read(a.providerRef).catch(() => null)
+  // A slow upstream download can outlive the audience or even the attachment.
+  if ((await accessibleAsset(viewer, id)).providerRef !== a.providerRef) throw missing()
+  if (!bytes) throw unavailable()
+  return bytes
 }

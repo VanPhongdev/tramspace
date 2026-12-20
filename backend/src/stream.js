@@ -2,7 +2,7 @@ import { Server } from 'socket.io'
 import db from './lib/prisma.js'
 import redis from './lib/redis.js'
 import { authenticate } from './middlewares/auth.middleware.js'
-import { sync, activeKey } from './modules/mailbox.js'
+import { sync, activeKey, invalidate } from './modules/mailbox.js'
 
 export function openStream(server) {
   const origin = process.env.CLIENT_URL
@@ -34,18 +34,24 @@ export function openStream(server) {
       nextBeat = 0,
       started = false
     async function poll() {
-      if (busy || !started) return
+      if (busy || !started || !socket.connected) return
       busy = true
       try {
         await verify()
         if (Date.now() >= nextBeat) {
           const now = Date.now()
-          await redis
+          const [, , count] = await redis
             .multi()
             .zRemRangeByScore(key, 0, now)
             .zAdd(key, { score: now + 75000, value: socket.id })
+            .zCard(key)
             .expire(key, 75)
             .exec()
+          if (!socket.connected) {
+            await leave()
+            return
+          }
+          if (!nextBeat && count === 1) await announce()
           nextBeat = now + 25000
         }
         const state = await sync(db, u, seq)
@@ -69,9 +75,17 @@ export function openStream(server) {
       poll()
     })
     const timer = setInterval(poll, 850)
+    async function announce() {
+      if (await db.user.count({ where: { id: u, presenceEnabled: true, status: 'ACTIVE' } }))
+        await invalidate(db, { n: 59, viewer: u })
+    }
+    async function leave() {
+      if ((await redis.zRem(key, socket.id)) && !(await redis.zCount(key, Date.now(), '+inf')))
+        await announce()
+    }
     socket.on('disconnect', () => {
       clearInterval(timer)
-      redis.zRem(key, socket.id).catch(() => {})
+      leave().catch(() => console.error('presence_unavailable'))
     })
   })
   return io

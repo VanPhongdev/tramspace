@@ -369,12 +369,12 @@ const fields = {
   AssetStatus: 'id state mime',
   Topic: 'id name',
   Trend: 'id name authors posts',
-  Candidate: 'id displayName? username?',
+  Candidate: 'id displayName username avatarUrl',
   Community: 'id name mode description ownerId version closed',
   Membership: 'id userId role state',
   Event: 'id ownerId name location startsAt endsAt zone version audience cancelled communityId?',
   Attendance: 'id state',
-  ManagedUser: 'id status version createdAt displayName? username?',
+  ManagedUser: 'id status version createdAt displayName username',
   Change: 'id actorId targetId reason previous status createdAt',
   ReviewItem: 'id action version createdAt reportId reviewerId reason report',
   Metrics: 'active? posts? reports?',
@@ -386,7 +386,7 @@ const fields = {
   Block: 'id name',
   SearchResult: 'id name? handle? avatarRef? actor? snippet?',
   Settings: 'locale notifications version canReview roles? identities?',
-  Privacy: 'presence? friendList defaultAudience version',
+  Privacy: 'presence friendList defaultAudience version',
   AccountState: 'state nextAction challengeId? resendAt? serverTime?',
   SessionGrant: 'accessToken expiresAt sessionId self',
   Session: 'id deviceLabel lastActiveAt expiresAt current',
@@ -467,6 +467,9 @@ const typeOf = (k) =>
                 'note',
                 'handle',
                 'avatarRef',
+                'displayName',
+                'username',
+                'avatarUrl',
                 'coverRef',
                 'parentId',
                 'bio',
@@ -492,6 +495,25 @@ spec.components.schemas = Object.fromEntries(
     ]
   }),
 )
+const schemas = spec.components.schemas
+schemas.Sync.properties.changes.items = {
+  type: 'object',
+  required: ['seq', 'topic'],
+  properties: { seq: { type: 'integer' }, topic: { type: 'string' } },
+}
+schemas.ReviewItem.properties.report = {
+  type: 'object',
+  required: ['targetType', 'targetId', 'state', 'version'],
+  properties: {
+    targetType: { type: 'string' },
+    targetId: { type: 'string', format: 'uuid' },
+    state: { type: 'string' },
+    version: { type: 'integer' },
+  },
+}
+schemas.Metrics.additionalProperties = false
+for (const item of Object.values(schemas.Metrics.properties)) item.minimum = 5
+schemas.OAuthStart.properties.url.format = 'uri'
 for (const [n, method, path, dto] of routes) {
   if (!path.startsWith('/api/v1/')) continue
   const url = path.replace(/:(\w+)/g, '{$1}')
@@ -513,7 +535,7 @@ for (const [n, method, path, dto] of routes) {
     })
   for (const name of keyed.includes(n)
     ? ['Idempotency-Key']
-    : [2, 3].includes(n)
+    : [2, 3, 112].includes(n)
       ? ['X-CSRF-Token', 'Origin']
       : [])
     params.push({ name, in: 'header', required: n !== 88, schema: { type: 'string' } })
@@ -542,6 +564,20 @@ for (const [n, method, path, dto] of routes) {
       73: 'Recipient only. meta.unread after current policy checks',
       74: 'Visible notification, recipient only',
       75: 'Visible notifications for recipient up to sequence',
+      80: 'Owner-only processing status. Does not grant access to bytes.',
+      81: 'Reserve a new clip for a failed upload.',
+      94: 'Ordered topic IDs retained for 15 minutes. Eligibility and aggregate counts are live. Restart on expired snapshot (409).',
+      95: 'Eligible candidates only. Display name, handle and avatar may be null.',
+      97: 'Refresh resources under current policy on reset. Otherwise consume changes through the last returned seq before requesting more.',
+      112: 'Navigate to url. Linking requires Bearer and current password. Use browser preSession from csrf.',
+      113: 'Single-use provider state and oauthBrowser cookie. Redirects to configured client.',
+      115: 'USER_ADMIN. Account projection, no email or credentials.',
+      116: 'USER_ADMIN. Single account projection.',
+      117: 'Returns the committed change. Read V116 for current account state.',
+      118: 'Account changes for the target, newest first.',
+      119: 'Independent moderation queue. Includes report summary.',
+      121: 'Independent moderation audit with report summary.',
+      122: 'ANALYST. Counts by createdAt in [from,to). UTC instants. Counts below five are omitted.',
       134: 'Author only. Atomically replace with an unattached READY clip under matching post version.',
       135: 'GRANT_ADMIN only. Immutable chronological audit, newest first.',
       136: 'GRANT_ADMIN proposes a time-bound role for another verified user. Requires reauthentication.',
@@ -596,11 +632,15 @@ for (const [n, method, path, dto] of routes) {
         }
       : {}),
   }
-  if (n === 113)
-    op.responses = {
-      303: { description: 'Redirect to configured client' },
-      400: { description: 'Invalid callback' },
+  if (n === 112) op.security = [{}, { access: [] }]
+  if (n === 113) {
+    delete op.responses[200]
+    op.responses[303] = {
+      description: 'Redirect to configured client',
+      headers: { Location: { required: true, schema: { type: 'string', format: 'uri' } } },
     }
+    params.push({ name: 'oauthBrowser', in: 'cookie', required: true, schema: { type: 'string' } })
+  }
   if (n === 82) {
     params.push(
       ...['X-Cld-Timestamp', 'X-Cld-Signature'].map((name) => ({

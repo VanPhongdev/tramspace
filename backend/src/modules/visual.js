@@ -126,9 +126,8 @@ async function upload(req, row) {
   }
 }
 async function stream(req, res, id, u) {
-  const row = await db.clip.findFirst({
-    where: { id, state: 'READY', OR: [{ story: stories(u) }, { post: postScope(u) }] },
-  })
+  const scope = () => ({ id, state: 'READY', OR: [{ story: stories(u) }, { post: postScope(u) }] })
+  const row = await db.clip.findFirst({ where: scope() })
   if (!row) throw missing()
   const url = cloud.url(row.ref, { ...options, secure: true, sign_url: true, format: row.mime.split('/')[1] })
   const headers = {}
@@ -146,6 +145,25 @@ async function stream(req, res, id, u) {
     signal: AbortSignal.any([cancel.signal, AbortSignal.timeout(180000)]),
   })
   if (!remote.ok || !remote.body) throw unavailable()
+  const allowed = () => db.clip.count({ where: { ...scope(), ref: row.ref } })
+  if (!(await allowed())) {
+    cancel.abort()
+    throw missing()
+  }
+  // Stop forwarding buffered segments after revocation. Already delivered bytes cannot be recalled.
+  async function* guarded() {
+    let checked = 0,
+      bytes = 0
+    for await (const chunk of Readable.fromWeb(remote.body)) {
+      if (!checked || bytes >= 262144 || Date.now() - checked >= 250) {
+        if (!(await allowed())) throw missing()
+        checked = Date.now()
+        bytes = 0
+      }
+      bytes += chunk.length
+      yield chunk
+    }
+  }
   res
     .status(remote.status)
     .type(row.mime)
@@ -153,8 +171,9 @@ async function stream(req, res, id, u) {
   for (const h of ['content-length', 'content-range'])
     if (remote.headers.get(h)) res.set(h, remote.headers.get(h))
   try {
-    await pipeline(Readable.fromWeb(remote.body), res)
+    await pipeline(guarded(), res)
   } catch (error) {
+    if (res.destroyed) return
     if (!req.aborted && error.code !== 'ERR_STREAM_PREMATURE_CLOSE') throw error
   }
 }

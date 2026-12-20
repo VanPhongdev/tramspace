@@ -1,3 +1,5 @@
+import redis from '../lib/redis.js'
+import { mac } from '../utils/jwt.js'
 import { pages, windowed } from '../pagination.js'
 import { actorFields, memberScope, acceptedBy, postScope, missing } from '../policies/content.js'
 import { readPostPage } from './posts/posts.service.js'
@@ -8,7 +10,12 @@ const deny = () => new AppError('Không đủ quyền', 403)
 async function trends(tx, u, period, take) {
   const { snapshot, last } = pages.getStore()
   const start = new Date(snapshot - (period === '7d' ? 7 : 1) * 86400000)
-  return tx.$queryRaw`WITH ranked AS (
+  // Freeze only the order, never the authorization or counts. A removed anchor remains
+  // a valid position even when it no longer qualifies for the live result.
+  const key = 'trends:' + mac(JSON.stringify([u, period, snapshot]))
+  const stored = last ? await redis.get(key) : null
+  if (last && !stored) throw new AppError('Hãy tải lại xu hướng', 409)
+  const ranked = await tx.$queryRaw`
  SELECT t.id,t.name,count(DISTINCT p.user_id)::int AS authors,count(*)::int AS posts
  FROM "Topic" t JOIN "_PostToTopic" j ON j."B"=t.id JOIN posts p ON p.id=j."A"
  JOIN users a ON a.id=p.user_id AND a.status='ACTIVE'
@@ -16,9 +23,21 @@ async function trends(tx, u, period, take) {
  AND p.created_at BETWEEN ${start} AND ${new Date(snapshot)}
  AND NOT EXISTS(SELECT FROM blocks b WHERE (b.actor_id=${u}::uuid AND b.target_id=a.id) OR (b.target_id=${u}::uuid AND b.actor_id=a.id))
  GROUP BY t.id HAVING count(DISTINCT p.user_id)>=5
- ), ordered AS (SELECT *,row_number() OVER (ORDER BY authors DESC,posts DESC,id) AS pos FROM ranked)
- SELECT id,name,authors,posts FROM ordered WHERE ${last || null}::uuid IS NULL OR pos>(SELECT pos FROM ordered WHERE id=${last || null}::uuid)
- ORDER BY pos LIMIT ${take}`
+ ORDER BY authors DESC,posts DESC,t.id`
+  if (!last) {
+    if (ranked.length >= take) await redis.set(key, JSON.stringify(ranked.map((x) => x.id)), { EX: 900 })
+    return ranked.slice(0, take)
+  }
+  const order = JSON.parse(stored)
+  const anchor = order.indexOf(last)
+  if (anchor < 0) throw new AppError('Cursor không hợp lệ', 400)
+  const live = new Map(ranked.map((x) => [x.id, x]))
+  const result = []
+  for (let i = anchor + 1; i < order.length && result.length < take; i++) {
+    const row = live.get(order[i])
+    if (row) result.push(row)
+  }
+  return result
 }
 export async function network(tx, { n, id, viewer: u, data: d, req, query: q, take }) {
   const members = memberScope(u)

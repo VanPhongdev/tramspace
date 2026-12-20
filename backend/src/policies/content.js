@@ -52,11 +52,38 @@ export async function authorizePost(db, viewer, id, action = 'read') {
   return post
 }
 
+// Under sustained SSI contention let conflicting retries take turns *before*
+// opening a transaction. Never occupy a pool connection while waiting.
+let recovery
+async function attempt(work, retry) {
+  if (!retry && !recovery) return work()
+  const previous = recovery
+  let release
+  const current = new Promise((resolve) => {
+    release = resolve
+  })
+  recovery = current
+  try {
+    await previous
+    return await work()
+  } finally {
+    if (recovery === current) recovery = undefined
+    release()
+  }
+}
+
 // Only DB work may be retried. External calls stay outside this boundary.
 export async function atomic(work) {
+  const started = performance.now()
   for (let retry = 0; ; retry++) {
     try {
-      return await prisma.$transaction((tx) => applyReceipt(tx, work), { isolationLevel: 'Serializable' })
+      return await attempt(() => {
+        if (performance.now() - started > 8500) throw new AppError('Thử lại sau', 503)
+        return prisma.$transaction((tx) => applyReceipt(tx, work), {
+          isolationLevel: 'Serializable',
+          maxWait: 1000,
+        })
+      }, retry)
     } catch (error) {
       const conflict =
         (error.code === 'P2002' &&
@@ -64,9 +91,13 @@ export async function atomic(work) {
         error.code === 'P2034' ||
         ['40001', '40P01'].includes(error.meta?.code) ||
         /code: "(40001|40P01)"/.test(error.message)
-      if (!conflict || retry >= 6) throw error
+      // Bound contention retries below the request deadline. Keep serializable isolation
+      // and run the entire receipt transaction again against a fresh snapshot.
+      if (!conflict || retry >= 10 || performance.now() - started > 7500) throw error
+      if (process.env.NODE_ENV === 'production' && retry >= 2)
+        console.warn(JSON.stringify({ event: 'transaction_retry', retry, code: error.code }))
       await new Promise((resolve) =>
-        setTimeout(resolve, Math.floor((0.5 + Math.random()) * Math.min(200, 8 * 2 ** retry))),
+        setTimeout(resolve, Math.floor((0.5 + Math.random()) * Math.min(800, 12 * 2 ** retry))),
       )
     }
   }

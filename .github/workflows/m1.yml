@@ -36,6 +36,7 @@ jobs:
           # Exercise an upgrade from the audited M1 migrations in the isolated service.
           mkdir -p ../baseline
           cp -r prisma ../baseline/
+          mv ../baseline/prisma/migrations/20261224002000_social_lookup ../baseline/
           mv ../baseline/prisma/migrations/20261224000000_readiness ../baseline/
           mv ../baseline/prisma/migrations/20261224001000_access_audit ../baseline/
           mv ../baseline/prisma/migrations/20261221000000_backend_api ../baseline/

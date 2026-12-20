@@ -63,6 +63,38 @@ afterAll(async () => {
   await db.$disconnect()
   await redis.quit()
 })
+import { spec } from '../src/contract.js'
+
+// Compare actual responses with the documented projection, including nullable fields.
+function matches(n, value) {
+  const operation = Object.values(spec.paths)
+    .flatMap(Object.values)
+    .find((op) => op.operationId === 'V' + String(n).padStart(3, '0'))
+  const success = operation.responses[200] ?? operation.responses[201]
+  const schema = success.content['application/json'].schema.properties.data
+  const check = (rule, item) => {
+    if (rule.$ref) return check(spec.components.schemas[rule.$ref.split('/').at(-1)], item)
+    const type =
+      item === null
+        ? 'null'
+        : Array.isArray(item)
+          ? 'array'
+          : Number.isInteger(item)
+            ? 'integer'
+            : typeof item
+    expect([rule.type].flat()).toContain(type)
+    if (rule.minimum !== undefined) expect(item).toBeGreaterThanOrEqual(rule.minimum)
+    if (type === 'array' && rule.items) for (const child of item) check(rule.items, child)
+    if (type !== 'object') return
+    for (const key of rule.required ?? []) expect(item).toHaveProperty(key)
+    for (const [key, child] of Object.entries(item)) {
+      if (rule.properties?.[key]) check(rule.properties[key], child)
+      else expect(rule.additionalProperties).not.toBe(false)
+    }
+  }
+  check(schema, value)
+  return value
+}
 const get = async (u, url) => data(await send(u, 'get', url).expect(200))
 const publish = async (u, text, audience = 'PUBLIC') =>
   data(await send(u, 'post', '/posts', { text, audience }).expect(201))
@@ -115,6 +147,13 @@ test('AC09 AC33 independent restoration, rollback and race', async () => {
     },
   })
   r2.accessToken = signAccessToken(r2.id, session.id, fresh.epoch)
+  for (const [n, route] of [
+    [119, 'decisions'],
+    [121, 'audit'],
+  ]) {
+    const rows = matches(n, await get(r2, '/review/' + route))
+    expect(rows.some((row) => row.id === decision.id)).toBe(true)
+  }
   const { administration } = await import('../src/modules/administration.js')
   await expect(
     db.$transaction(async (tx) => {
@@ -144,7 +183,7 @@ test('AC24–27 distinct public authors and dismissal', async () => {
     expect.objectContaining({ name: tag, authors: 5, posts: 5 }),
   )
   expect((await get(a, '/explore')).some((x) => x.visibility !== 'PUBLIC')).toBe(false)
-  const other = (await get(a, '/suggestions'))[0]
+  const other = matches(95, await get(a, '/suggestions'))[0]
   await send(a, 'put', '/suggestions/' + other.id + '/dismiss').expect(200)
   expect((await get(a, '/suggestions')).some((x) => x.id === other.id)).toBe(false)
 })
@@ -210,9 +249,20 @@ test('AC22 AC23 AC28 one pair, two sockets, replay and revocation', async () => 
     const path = '/conversations/' + id + '/messages'
     await send(c, 'get', path).expect(404)
     await db.user.update({ where: { id: b.id }, data: { presenceEnabled: true } })
+    const second = await db.session.create({
+      data: {
+        userId: b.id,
+        epoch: 0,
+        device: 'second',
+        digest: randomUUID(),
+        remember: false,
+        expiresAt: new Date(Date.now() + 3600000),
+      },
+    })
+    const device = { ...b, accessToken: signAccessToken(b.id, second.id, 0) }
     for (let i = 0; i < 2; i++) {
       const s = io('http://127.0.0.1:' + server.address().port, {
-        auth: { token: b.accessToken },
+        auth: { token: i ? device.accessToken : b.accessToken },
         forceNew: true,
         reconnection: false,
       })
@@ -224,7 +274,10 @@ test('AC22 AC23 AC28 one pair, two sockets, replay and revocation', async () => 
     }
     for (const presence of [false, true]) {
       const { version } = await get(b, '/me/privacy')
+      const changed = once(sockets[1], 'sync')
       await send(b, 'patch', '/me/privacy', { version, presence }).expect(200)
+      await changed
+      expect((await get(device, '/me/privacy')).presence).toBe(presence)
       expect((await get(a, '/presence')).some((x) => x.id === b.id && x.online)).toBe(presence)
     }
     sockets[0].disconnect()
@@ -239,7 +292,7 @@ test('AC22 AC23 AC28 one pair, two sockets, replay and revocation', async () => 
     expect(Object.keys(signal).sort()).toEqual(['reset', 'throughSeq'])
     expect((await get(b, '/conversations'))[0].unread).toBe(1)
     await send(b, 'put', '/conversations/' + id + '/read', { throughSeq: sent.seq }).expect(200)
-    expect((await get(b, '/realtime/sync?after=' + signal.throughSeq)).throughSeq).toBeGreaterThan(
+    expect(matches(97, await get(b, '/realtime/sync?after=' + signal.throughSeq)).throughSeq).toBeGreaterThan(
       signal.throughSeq,
     )
     const group = data(
@@ -314,7 +367,7 @@ test('AC31 mocked providers, one time state and explicit identity binding', asyn
           .set('Cookie', csrf.headers['set-cookie'][0].split(';')[0])
           .set('X-CSRF-Token', data(csrf).csrfToken)
           .expect(200)
-        const params = new URL(data(start).url).searchParams
+        const params = new URL(matches(112, data(start)).url).searchParams
         expect(params.get('code_challenge_method')).toBe('S256')
         const callback = () =>
           api
@@ -322,6 +375,9 @@ test('AC31 mocked providers, one time state and explicit identity binding', asyn
             .query({ state: params.get('state'), code: randomUUID() })
             .set('Cookie', start.headers['set-cookie'][0].split(';')[0])
         const res = await callback().expect(303)
+        expect(
+          spec.paths['/api/v1/auth/oauth/{provider}/callback'].get.responses[303].headers.Location.required,
+        ).toBe(true)
         await callback().expect(401)
         return res.headers.location
       }
@@ -387,7 +443,7 @@ test('AC20 AC21 signed metadata callback, replay, ownership and reels', async ()
       bytes: 1024,
       duration: 90,
     })
-    expect((await get(a, '/assets/' + webm.id)).state).toBe('READY')
+    expect(matches(80, await get(a, '/assets/' + webm.id)).state).toBe('READY')
     const clip = await create()
     const body = { clipId: clip.id, audience: 'PUBLIC', caption: 'Ocean' }
     await send(a, 'post', '/reels', body).expect(422)
@@ -417,6 +473,48 @@ test('AC20 AC21 signed metadata callback, replay, ownership and reels', async ()
     await send(c, 'post', '/reels', body).expect(422)
     const reel = data(await send(a, 'post', '/reels', body).expect(201))
     expect((await get(c, '/reels')).some((x) => x.id === reel.id)).toBe(true)
+    const savedFetch = globalThis.fetch
+    const config = cloud.config()
+    const prior = { cloud_name: config.cloud_name, api_key: config.api_key }
+    cloud.config({ cloud_name: 'lab', api_key: 'lab' })
+    const endpoint = '/clips/' + clip.id + '/content'
+    const audience = (visibility) => db.post.update({ where: { id: reel.id }, data: { visibility } })
+    try {
+      let calls = 0
+      globalThis.fetch = async () => {
+        calls++
+        await audience('PRIVATE')
+        return new Response(new Uint8Array(1024))
+      }
+      await send(c, 'get', endpoint).expect(404)
+      await send(c, 'get', endpoint).set('Range', 'bytes=0-99').expect(404)
+      expect(calls).toBe(1)
+      expect((await get(c, '/reels')).some((x) => x.id === reel.id)).toBe(false)
+      await audience('PUBLIC')
+      globalThis.fetch = async () =>
+        new Response(
+          new ReadableStream({
+            async start(controller) {
+              controller.enqueue(new Uint8Array(512))
+              await new Promise((resolve) => setTimeout(resolve, 400))
+              await audience('PRIVATE')
+              controller.enqueue(new Uint8Array(512))
+              controller.close()
+            },
+          }),
+          { headers: { 'Content-Length': '1024' } },
+        )
+      await expect(
+        send(c, 'get', endpoint)
+          .buffer(true)
+          .then((x) => x.status),
+      ).rejects.toMatchObject({ code: 'ECONNRESET' })
+      await send(c, 'get', endpoint).expect(404)
+      await audience('PUBLIC')
+    } finally {
+      globalThis.fetch = savedFetch
+      cloud.config(prior)
+    }
     const bad = await create()
     await event(bad, 301).expect(200)
     expect((await get(a, '/assets/' + bad.id)).state).toBe('FAILED')
@@ -431,7 +529,7 @@ test('AC20 AC21 signed metadata callback, replay, ownership and reels', async ()
     expect((await replace(a, fresh).expect(200)).body.data.clipId).toBe(fresh.id)
     await event(clip, 10).expect(200)
     expect((await db.clip.findUnique({ where: { id: clip.id } })).state).toBe('DELETING')
-    await send(a, 'post', '/assets/' + bad.id + '/retry').expect(200)
+    matches(81, data(await send(a, 'post', '/assets/' + bad.id + '/retry').expect(200)))
   } finally {
     cloud.config({ api_secret: old })
   }
@@ -455,25 +553,27 @@ test('AC32 AC34 separate grants, account history and old session rejection', asy
     },
   })
   admin.accessToken = signAccessToken(admin.id, s.id, epoch)
+  expect(matches(115, await get(admin, '/admin/users')).length).toBeGreaterThan(0)
   const path = '/admin/users/' + target.id
   for (const status of ['LOCKED', 'ACTIVE']) {
-    const { version } = await get(admin, path)
-    await send(admin, 'patch', path + '/status', {
+    const { version } = matches(116, await get(admin, path))
+    const changed = await send(admin, 'patch', path + '/status', {
       currentPassword,
       status,
       reason: 'Independent check',
       version,
     }).expect(200)
+    matches(117, data(changed))
     await send(target, 'get', '/me').expect(401)
   }
-  expect(await get(admin, path + '/history')).toHaveLength(2)
+  expect(matches(118, await get(admin, path + '/history'))).toHaveLength(2)
   await send(admin, 'get', '/admin/metrics').expect(403)
   const grantRow = await grant(c, 'ANALYST')
   expect(await get(c, '/admin/metrics?to=2000-01-01T00:00:00.000Z')).toEqual({})
   expect((await get(c, '/admin/metrics?from=2000-01-01T00:00:00.000Z')).active).toBe(
     await db.user.count({ where: { status: 'ACTIVE', createdAt: { gte: new Date('2000-01-01') } } }),
   )
-  const stats = await get(c, '/admin/metrics')
+  const stats = matches(122, await get(c, '/admin/metrics'))
   expect(stats.active).toBe(await db.user.count({ where: { status: 'ACTIVE' } }))
   expect(Object.keys(stats).every((x) => ['active', 'posts', 'reports'].includes(x))).toBe(true)
   await db.roleGrant.update({ where: { id: grantRow.id }, data: { revokedAt: new Date() } })

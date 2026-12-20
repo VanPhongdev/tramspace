@@ -143,6 +143,7 @@ export function core(n, ctx) {
           select: {
             version: true,
             friendListVisibility: true,
+            presenceEnabled: true,
             defaultAudience: true,
             notifications: true,
             locale: true,

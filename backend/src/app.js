@@ -1,3 +1,4 @@
+import { verifyAccessToken } from './utils/jwt.js'
 import swagger from 'swagger-ui-express'
 import express from 'express'
 import cookieParser from 'cookie-parser'
@@ -87,7 +88,18 @@ app.get('/api/v1/openapi.json', (_, res) => res.json(spec))
 app.use(
   '/api',
   async (req, res, next) => {
-    await quota(req, res, 'global', req.ip, 300)
+    // Shared NATs must not pool unrelated signed users. Auth always retains the IP ceiling.
+    let subject
+    const token = req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1]
+    if (token && !/^\/(v1\/)?auth(?:\/|$)/i.test(req.path)) {
+      try {
+        subject = verifyAccessToken(token).userId
+      } catch {
+        // Invalid credentials consume the anonymous budget before route authentication.
+      }
+    }
+    if (subject) await quota(req, res, 'signed', subject, 300)
+    else await quota(req, res, 'global', req.ip, 300)
     next()
   },
   express.json({

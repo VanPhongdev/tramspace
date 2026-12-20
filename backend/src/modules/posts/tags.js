@@ -1,4 +1,4 @@
-export function tags(content) {
+export function topicNames(content) {
   const names = [
     ...new Set(
       Array.from(
@@ -10,5 +10,8 @@ export function tags(content) {
       ),
     ),
   ]
-  return { connectOrCreate: names.map((name) => ({ where: { name }, create: { name } })) }
+  return names
+}
+export function tags(content) {
+  return { connectOrCreate: topicNames(content).map((name) => ({ where: { name }, create: { name } })) }
 }
