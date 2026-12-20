@@ -184,6 +184,17 @@ test('AC34 exact metrics, boundaries, suppressed cells and roles', async () => {
   expect(await get(analyst, url + '&zone=Asia%2FHo_Chi_Minh')).toEqual({ active: 8, posts: 5, reports: 6 })
 })
 
+test('DB-720 repeated simultaneous legacy saves apply both toggles', async () => {
+  const p = await publish(b, 'Concurrent saves')
+  const url = '/api/posts/' + p.id + '/save'
+  for (let i = 0; i < 15; i++) {
+    const pair = await Promise.all([send(c, 'post', url), send(c, 'post', url)])
+    expect(pair.map((x) => x.status)).toEqual([200, 200])
+    expect(pair.map((x) => data(x).saved).sort()).toEqual([false, true])
+    expect(await db.savedPost.count({ where: { postId: p.id, userId: c.id } })).toBe(0)
+  }
+}, 30000)
+
 test('NAT independent signed budgets and shared anonymous ceiling', async () => {
   const { createHash } = await import('node:crypto')
   const key = run + ':rl:signed:' + createHash('sha256').update(a.id).digest('hex')

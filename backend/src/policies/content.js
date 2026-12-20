@@ -87,7 +87,9 @@ export async function atomic(work) {
     } catch (error) {
       const conflict =
         (error.code === 'P2002' &&
-          ['Receipt', 'Membership', 'Topic', 'Attendance', 'Conversation'].includes(error.meta?.modelName)) ||
+          ['Receipt', 'Membership', 'Topic', 'Attendance', 'Conversation', 'SavedPost'].includes(
+            error.meta?.modelName,
+          )) ||
         error.code === 'P2034' ||
         ['40001', '40P01'].includes(error.meta?.code) ||
         /code: "(40001|40P01)"/.test(error.message)
