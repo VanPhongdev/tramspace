@@ -16,7 +16,7 @@ for (const success of [true, false]) {
     let calls = 0, leaked = false, finished = false
     const quiet = () => {}
     const record = (...args) => { leaked ||= [password, form.email].some(x => JSON.stringify(args).includes(x)) }
-    const context = {form, validateEmail: () => true, setErrors:quiet, setIsSubmitting:quiet,
+    const context = {TextEncoder,form, validateEmail: () => true, setErrors:quiet, setIsSubmitting:quiet,
       toast:{success:quiet}, navigate:()=>{finished = success}, setErrorMessage:m=>{if(m) finished = !success},
       console:new Proxy({}, {get:()=>record}), api:{register: async body=>{
         if(body.password === password) calls++

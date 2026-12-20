@@ -79,16 +79,30 @@ function fieldsSafe(data) {
 }
 async function snapshot(id) {
   return db.post.findUnique({where:{id},select:{
-    content:true,isDeleted:true,likeCount:true,commentCount:true,visibility:true,
+    version:true,content:true,isDeleted:true,likeCount:true,commentCount:true,visibility:true,
     likes:{select:{userId:true},orderBy:{userId:'asc'}},
     savedBy:{select:{userId:true},orderBy:{userId:'asc'}},
     _count:{select:{comments:true}}
   }})
 }
 
+const v1=process.env.V1_MATRIX==='1'
+function versioned(actor,op,{p,c},method,prior){
+ const post='/v1/posts/'+p
+ const path={
+  12:'/v1/users/'+users.A+'/friends',29:'/v1/profiles/'+users.A,18:'/v1/feed',
+  19:'/v1/users/'+users.A+'/posts',20:'/v1/me/saved',21:post,25:post,26:post,
+  6:post+'/comments',7:post+'/comments',8:'/v1/comments/'+c+'/replies',9:'/v1/comments/'+c+'/replies',
+  23:post+'/reaction',24:'/v1/me/saved/'+p
+ }[op]
+ if(op===23)method='put'
+ if(op===24)method=prior.savedBy.some(x=>x.userId===users[actor])?'delete':'put'
+ const payload=op===23?{type:'LIKE'}:op===25?{text:'synthetic',version:prior.version}:[7,9].includes(op)?{text:'synthetic'}:undefined
+ return as(actor,method,path).set('Idempotency-Key',randomUUID()).send(payload)
+}
 // IDs match the historical sequence. Each group exercises its mutations in order.
 for (const [index,row] of matrix.entries()) {
-  test(row.id,async()=>{
+  test((v1?"V1 ":"")+row.id,async()=>{
     if(index%180===0) await clearQuota()
     if(row.id==='PRIVACY-951') await as('A','post','/friends/accept/'+users.F).expect(200)
     const {actor,scope,operation:op}=row
@@ -99,7 +113,7 @@ for (const [index,row] of matrix.entries()) {
     const allowed=scope!=='deleted' && (owner || scope==='PUBLIC' || (scope==='FRIENDS' && actor==='G'))
     const modifying=method!=='get'
     const prior=modifying && await snapshot(p)
-    const res=await as(actor,method,path).send([7,9,25].includes(op)?{content:'synthetic'}:undefined)
+    const res=v1?await versioned(actor,op,item,method,prior):await as(actor,method,path).send([7,9,25].includes(op)?{content:'synthetic'}:undefined)
     if(!(owner&&op===29)) fieldsSafe(res.body)
     const saved=op===20 && actor!=='guest' && await db.savedPost.count({where:{postId:p,userId:users[actor[0]]}})
     let status=200
@@ -108,7 +122,7 @@ for (const [index,row] of matrix.entries()) {
     else if (![18,19,20].includes(op) && !allowed) status=404
     else if([25,26].includes(op)&&!owner) status=403
     if(modifying && status!==200) expect(await snapshot(p)).toEqual(prior)
-    expect(res.status,'HTTP status').toBe(status)
+    expect(res.status,'HTTP status').toBe(v1&&status===200&&[7,9].includes(op)?201:status)
     if(status!==200) {
       expect(res.body.data).toBeUndefined()
       expect(JSON.stringify(res.body)).not.toContain(run)
@@ -116,11 +130,11 @@ for (const [index,row] of matrix.entries()) {
     }
     const data=res.body.data
     if(op===29) {
-      if(!owner) expect(Object.keys(data).sort()).toEqual(['avatarUrl','bio','coverUrl','displayName','friendshipStatus','id','isFollowing','username'])
+      if(!owner) expect(Object.keys(data).sort()).toEqual(['avatarUrl','bio','coverUrl','displayName','friendshipStatus','id','isFollowing','username',...(v1?['avatarRef','coverRef','handle','name']:[])].sort())
       else expect(data.id).toBe(users.A)
     } else if(op===12) expect(data.map(x=>x.id)).toEqual([users.G])
     else if([18,19,20].includes(op)) {
-      const list=op===18?data.feedPosts:data
+      const list=op===18&&!v1?data.feedPosts:data
       const inFeed=op!==18||['A','C','E','G'].includes(actor)
       expect(list.some(x=>x.id===p)).toBe(Boolean(allowed && inFeed && (op!==20||saved)))
     } else if(op===21) expect(data.id).toBe(p)

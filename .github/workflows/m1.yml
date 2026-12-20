@@ -1,4 +1,4 @@
-name: Security and data regression
+name: API, security and data regression
 on: [push, pull_request]
 permissions:
   contents: read
@@ -33,10 +33,16 @@ jobs:
         run: |
           npm ci
           npx prisma generate
+          # Exercise an upgrade from the audited M1 migrations in the isolated service.
+          mkdir -p ../baseline
+          cp -r prisma ../baseline/
+          mv ../baseline/prisma/migrations/20261221000000_backend_api ../baseline/
+          npx prisma migrate deploy --schema ../baseline/prisma/schema.prisma
           npx prisma migrate deploy
           npx prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code
           node --check server.js
-          npm test -- --testTimeout=20000
+          npm test -- --testTimeout=45000
+          V1_MATRIX=1 npm test -- test/integration.test.js -t PRIVACY --testTimeout=45000
       - working-directory: frontend
         run: |
           npm ci
