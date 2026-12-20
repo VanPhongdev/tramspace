@@ -41,7 +41,7 @@ export default function Navbar() {
     try {
       await api.logout();
     } catch(e) {
-      console.error('Logout failed:', e);
+      console.error('request_failed');
     }
     setUser(null);
     navigate('/login');

@@ -42,7 +42,7 @@ export default function LoginPage() {
             const userData = await api.getMe();
             setUser(userData);
           } catch (e) {
-            console.error('Không thể lấy thông tin người dùng sau khi đăng nhập', e);
+            console.error('request_failed');
           }
           setIsSubmitting(false)
           navigate('/')

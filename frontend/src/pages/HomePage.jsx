@@ -321,7 +321,7 @@ export default function HomePage({ view = 'feed' }) {
                 <Button
                   variant="secondary"
                   size="sm"
-                  onClick={() => console.log('Follow', s.id)}
+                  onClick={() => console.log('follow_requested')}
                 >
                   Theo dõi
                 </Button>

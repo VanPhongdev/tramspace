@@ -42,7 +42,7 @@ app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 
 if (process.env.NODE_ENV !== 'production') {
-  app.use(morgan('dev'));
+  app.use(morgan(':method :status :response-time ms'));
 }
 
 app.use('/api', globalLimiter);

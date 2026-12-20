@@ -62,7 +62,7 @@ export default function FeedPost({ post, showPinned = false, currentUser, isModa
     try {
       await api.toggleLikePost(post.id);
     } catch (err) {
-      console.error('Lỗi khi like bài viết:', err);
+      console.error('request_failed');
       setLiked(wasLiked);
       setLikeCount((prev) => {
         const num = parseInt(prev, 10) || 0;
@@ -77,7 +77,7 @@ export default function FeedPost({ post, showPinned = false, currentUser, isModa
     try {
       await api.toggleSavePost(post.id);
     } catch (err) {
-      console.error('Lỗi khi lưu bài viết:', err);
+      console.error('request_failed');
       setSaved(wasSaved);
     }
   };
@@ -88,7 +88,7 @@ export default function FeedPost({ post, showPinned = false, currentUser, isModa
       setEditOpen(false);
       if (onPostUpdated) onPostUpdated(updated);
     } catch (err) {
-      console.error('Lỗi khi chỉnh sửa bài viết:', err);
+      console.error('request_failed');
       throw err; // let CreatePost keep draft
     }
   };
@@ -100,7 +100,7 @@ export default function FeedPost({ post, showPinned = false, currentUser, isModa
       setDeleteConfirmOpen(false);
       if (onPostDeleted) onPostDeleted(post.id);
     } catch (err) {
-      console.error('Lỗi khi xóa bài viết:', err);
+      console.error('request_failed');
     } finally {
       setDeleteLoading(false);
     }

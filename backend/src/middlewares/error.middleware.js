@@ -1,21 +1,11 @@
-import AppError from '../utils/AppError.js';
+import AppError from '../utils/AppError.js'
 
-export const errorHandler = (err, req, res, next) => {
-    let error = err;
-
-    // Provide default status code and message if not present
-    const statusCode = error.statusCode || error.status || 500;
-    const message = error.message || 'Lỗi máy chủ';
-
-    // Log the error stack in both dev and prod if it's a 500 (programmer error)
-    if (statusCode === 500) {
-        console.error(`[${new Date().toISOString()}] ERROR 💥:`, err.stack || err);
-    }
-
-    res.status(statusCode).json({
-        success: false,
-        message: message,
-        ...(error.errors ? { errors: error.errors } : {}),
-        ...(process.env.NODE_ENV !== 'production' && { stack: err.stack })
-    });
+export function errorHandler(err, req, res, next) {
+  if (res.headersSent) return next(err)
+  const code = err.statusCode ?? err.status
+  const status = Number.isInteger(code) && code >= 400 && code <= 599 ? code : 500
+  if (status >= 500) console.error({ event: 'request_failed', method: req.method, status })
+  const message = status >= 500 ? 'Lỗi máy chủ'
+    : err instanceof AppError ? err.message : 'Yêu cầu không hợp lệ'
+  res.status(status).json({ success: false, message })
 }

@@ -35,7 +35,7 @@ export default function PostDetailModal({ post, currentUser, onClose, initialCom
       .then(data => {
         if (active) setComments(data);
       })
-      .catch(err => console.error(err))
+      .catch(err => console.error('request_failed'))
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [post.id]);
@@ -50,7 +50,7 @@ export default function PostDetailModal({ post, currentUser, onClose, initialCom
       setContent('');
       onCommentCountChange?.(1);
     } catch (err) {
-      console.error(err);
+      console.error('request_failed');
       toast.error(err.response?.data?.message || 'Có lỗi khi gửi bình luận');
     } finally {
       setPosting(false);
@@ -71,7 +71,7 @@ export default function PostDetailModal({ post, currentUser, onClose, initialCom
       if (onCommentCountChange) onCommentCountChange(-1);
       toast.success('Đã xóa bình luận');
     } catch (err) {
-      console.error(err);
+      console.error('request_failed');
       toast.error(err.response?.data?.message || 'Lỗi khi xóa bình luận');
     }
   };
@@ -189,7 +189,7 @@ function CommentItem({ comment, currentUser, onDelete }) {
     try {
       await api.toggleLikeComment(comment.id);
     } catch (err) {
-      console.error(err);
+      console.error('request_failed');
       setLiked(wasLiked);
       setLikeCount(prev => prev + (wasLiked ? 1 : -1));
     }
@@ -203,7 +203,7 @@ function CommentItem({ comment, currentUser, onDelete }) {
       setReplies(data);
       setShowReplies(true);
     } catch (err) {
-      console.error(err);
+      console.error('request_failed');
     } finally {
       setLoadingReplies(false);
     }
@@ -228,7 +228,7 @@ function CommentItem({ comment, currentUser, onDelete }) {
       setShowReplyInput(false);
       setShowReplies(true);
     } catch (err) {
-      console.error(err);
+      console.error('request_failed');
       toast.error('Có lỗi khi gửi phản hồi');
     } finally {
       setPostingReply(false);
@@ -248,7 +248,7 @@ function CommentItem({ comment, currentUser, onDelete }) {
       setReplies(prev => prev.filter(r => r.id !== replyId));
       toast.success('Đã xóa phản hồi');
     } catch (err) {
-      console.error(err);
+      console.error('request_failed');
       toast.error(err.response?.data?.message || 'Lỗi khi xóa phản hồi');
     }
   };
@@ -382,7 +382,7 @@ function ReplyItem({ reply, currentUser, onDelete }) {
     try {
       await api.toggleLikeComment(reply.id);
     } catch (err) {
-      console.error(err);
+      console.error('request_failed');
       setLiked(wasLiked);
       setLikeCount(prev => prev + (wasLiked ? 1 : -1));
     }

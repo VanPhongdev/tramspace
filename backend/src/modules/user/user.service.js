@@ -29,7 +29,7 @@ const deleteFromCloudinary = async (url) => {
   try {
     await cloudinary.v2.uploader.destroy(publicId)
   } catch (err) {
-    console.error('[Cloudinary] Failed to delete:', publicId, err.message)
+    console.error('media_cleanup_failed')
   }
 }
 

@@ -24,7 +24,7 @@ const start = async () => {
     await prisma.$connect()
     statuses.prisma = true
   } catch (err) {
-    console.error('Prisma (DB) connection error:', err.message || err)
+    console.error('dependency_startup_failed') connection error:', err.message || err)
   }
 
   // Check Redis
@@ -33,7 +33,7 @@ const start = async () => {
     const pong = await redis.ping()
     statuses.redis = pong === 'PONG' || pong === 'pong'
   } catch (err) {
-    console.error('Redis connection error:', err.message || err)
+    console.error('dependency_startup_failed')
   }
 
   // Check Cloudinary
@@ -41,7 +41,7 @@ const start = async () => {
     const ping = await cloudinary.api.ping()
     statuses.cloudinary = !!ping
   } catch (err) {
-    console.error('Cloudinary connection error:', err.message || err)
+    console.error('dependency_startup_failed')
   }
 
   const statusLines = []
@@ -58,6 +58,6 @@ const start = async () => {
 }
 
 start().catch((err) => {
-  console.error('Failed to start server:', err)
+  console.error('dependency_startup_failed')
   process.exit(1)
 })

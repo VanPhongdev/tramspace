@@ -68,7 +68,6 @@ export default function RegisterPage() {
     setErrors({})
     setErrorMessage(null)
     setIsSubmitting(true)
-    console.log('Register:', form);
     const payload = {
       displayName: form.fullName,
       email: form.email.trim(),

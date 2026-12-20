@@ -84,7 +84,7 @@ export default function ProfilePage() {
       setLoadingSaved(true)
       api.getSavedPosts()
         .then(data => setSavedPosts(Array.isArray(data) ? data : []))
-        .catch(err => console.error(err))
+        .catch(err => console.error('request_failed'))
         .finally(() => setLoadingSaved(false))
     }
   }, [activeTab, isOwnProfile])
@@ -142,7 +142,7 @@ export default function ProfilePage() {
         setUser(prev => ({ ...prev, friendshipStatus: 'FRIENDS', isFollowing: true, friendsCount: (prev.friendsCount || 0) + 1 }));
       }
     } catch (err) {
-      console.error(err);
+      console.error('request_failed');
       toast.error(err.response?.data?.message || 'Có lỗi xảy ra, vui lòng thử lại');
     } finally {
       setFriendActionLoading(false);
@@ -157,7 +157,7 @@ export default function ProfilePage() {
       setUnfriendModalOpen(false);
       setFriendDropdownOpen(false);
     } catch (err) {
-      console.error(err);
+      console.error('request_failed');
       toast.error(err.response?.data?.message || 'Có lỗi xảy ra, vui lòng thử lại');
     }
   };
@@ -175,7 +175,7 @@ export default function ProfilePage() {
       }
       setFriendDropdownOpen(false);
     } catch (err) {
-      console.error(err);
+      console.error('request_failed');
       toast.error('Có lỗi xảy ra, vui lòng thử lại');
     } finally {
       setFollowLoading(false);
@@ -200,7 +200,7 @@ export default function ProfilePage() {
           setFriends(data);
           setFriendsFetched(true);
         })
-        .catch(err => console.error(err))
+        .catch(err => console.error('request_failed'))
         .finally(() => setLoadingFriends(false));
     }
   }, [activeTab, user, friendsFetched]);
