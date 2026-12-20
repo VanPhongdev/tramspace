@@ -1,181 +1,172 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import PageTransition from '../components/PageTransition';
-import AuthVisual from '../components/auth/AuthVisual';
-import SocialAuthButtons from '../components/auth/SocialAuthButtons';
-import { useAuth } from '../context/AuthContext';
-import Input from '../components/ui/Input/Input';
-import Button from '../components/ui/Button/Button';
-
-export default function LoginPage() {
-  const [form, setForm] = useState({ email: '', password: '', remember: false });
-  const navigate = useNavigate()
-  const { setUser } = useAuth();
-  const validateEmail = (s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)
-  const [errors, setErrors] = useState({})
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const [errorMessage, setErrorMessage] = useState(null)
-
-  const [flow,setFlow]=useState(null)
-  const startFlow=async reset=>{
+import { copy } from '../lib/copy'
+import { useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Brand, Field, Failure } from '../components/UI'
+import { useApp } from '../lib/state'
+import { register, validPassword, passwordHint } from '../lib/forms'
+import api from '../lib/api'
+export default function LoginPage({ mode }) {
+  const { t, lang, setLang, setUser, notify } = useApp(),
+    navigate = useNavigate(),
+    { state } = useLocation()
+  const [challenge, setChallenge] = useState(state?.challenge),
+    [error, setError] = useState(),
+    [fields, mark] = useState({}),
+    [pending, busy] = useState(false)
+  const login = mode === 'login',
+    signup = mode === 'register',
+    verify = mode === 'verify',
+    reset = mode === 'reset'
+  const label = {
+    login: copy.signIn,
+    register: copy.createAccount,
+    verify: copy.verifyEmail,
+    forgot: copy.accountRecovery,
+    reset: copy.resetPassword,
+  }[mode]
+  async function submit(e) {
+    e.preventDefault()
+    if (pending) return
+    const data = Object.fromEntries(new FormData(e.currentTarget)),
+      { email, password, remember, code, token } = data
+    busy(true)
+    mark({})
+    setError(null)
     try {
-    const api=(await import('../lib/api')).default
-    const {challengeId}=await api.requestCode(form.email.trim(),reset)
-    setFlow({reset,challengeId})
-    setErrorMessage(null)
-    }catch{setErrorMessage('Kiểm tra email hoặc thử lại sau')}
+      if (login) {
+        const r = await api.login({ email, password, remember: !!remember })
+        localStorage.setItem('tram-account', crypto.randomUUID())
+        setUser(r.data.self)
+        navigate('/', { replace: true })
+      } else if (signup) {
+        const r = await register(data, api)
+        if (r.errors) {
+          mark(r.errors)
+          return
+        }
+        navigate('/verify', { state: { challenge: r.data.challengeId } })
+      } else if ((verify && challenge) || reset) {
+        if (reset && !validPassword(password)) return setError(passwordHint)
+        await api.confirmCode(
+          reset ? { token: token.trim(), newPassword: password } : { challengeId: challenge, code },
+          reset,
+        )
+        notify(copy.successPleaseSignIn)
+        navigate('/login', { replace: true })
+      } else {
+        const r = await api.requestCode(email, !verify)
+        if (verify) setChallenge(r.challengeId)
+        else navigate('/reset')
+        notify(copy.checkYourInbox)
+      }
+    } catch (err) {
+      setError(err)
+    } finally {
+      busy(false)
+    }
   }
-  const confirmFlow=async()=>{
-    try{
-    const api=(await import('../lib/api')).default
-    await api.confirmCode(flow.reset?{token:flow.code,newPassword:flow.password}:{code:flow.code,challengeId:flow.challengeId},flow.reset)
-    setFlow(null)
-    setErrorMessage('Đã hoàn tất. Bạn có thể đăng nhập.')
-    }catch{setErrorMessage('Kiểm tra mã, thời hạn và mật khẩu mới (12–64 ký tự, tối đa 72 byte)')}
-  }
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    const nextErrors = {}
-
-    if (!form.email || !validateEmail(form.email.trim())) {
-      nextErrors.email = 'Vui lòng nhập email hợp lệ'
-    }
-    if (!form.password || form.password.trim().length === 0) {
-      nextErrors.password = 'Vui lòng nhập mật khẩu'
-    }
-
-    if (Object.keys(nextErrors).length > 0) {
-      setErrors(nextErrors)
-      return
-    }
-
-    setErrors({})
-    setErrorMessage(null)
-    setIsSubmitting(true)
-    import('../lib/api').then(({ default: api }) => {
-      api.login({ email: form.email, password: form.password, remember:form.remember })
-        .then(async () => {
-          try {
-            const userData = await api.getMe();
-            setUser(userData);
-          } catch (e) {
-            console.error('request_failed');
-          }
-          setIsSubmitting(false)
-          navigate('/')
-        })
-        .catch((err) => {
-          const fieldErrors = err?.response?.data?.errors || {}
-          if (Object.keys(fieldErrors).length > 0) {
-            setErrors(Object.fromEntries(
-              Object.entries(fieldErrors).map(([key, value]) => [key, Array.isArray(value) ? value[0] : value])
-            ))
-            setErrorMessage(null)
-          } else {
-            const msg = err?.response?.data?.message || err?.response?.data?.error || 'Tài khoản hoặc mật khẩu không đúng'
-            setErrorMessage(msg)
-          }
-          setIsSubmitting(false)
-        })
-    })
-  };
-
+  const input = (name, label, type = 'text', props = {}) => (
+    <Field
+      {...{ name, label, type }}
+      error={
+        fields[name]
+          ? name === 'dob'
+            ? copy.validDateAges13AndUp
+            : name === 'fullName'
+              ? copy.hint250LettersAndSpaces
+              : name === 'email'
+                ? copy.checkYourEmail
+                : fields[name]
+          : null
+      }
+      required
+      {...props}
+    />
+  )
   return (
-    <PageTransition>
-      <main className="auth-layout">
-
-        {/* ── Visual Side (60%) ─────────────────────────────────── */}
-        <AuthVisual cards="login" />
-
-        {/* ── Form Side (40%) ───────────────────────────────────── */}
-        <section className="auth-form-side">
-          <div className="auth-form-wrapper">
-
-            {/* Header */}
-            <div style={{ marginBottom: 'var(--space-32)', textAlign: 'center' }}>
-              <h2 style={{ fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-bold)', color: 'var(--color-ink)', marginBottom: 'var(--space-8)' }}>
-                Chào mừng trở lại
-              </h2>
-              <p style={{ fontSize: 'var(--text-base)', color: 'var(--color-ink-soft)' }}>
-                Đăng nhập để tiếp tục hành trình của bạn trên TramSpace.
-              </p>
-            </div>
-
-            {/* Form */}
-            <form
-              onSubmit={handleSubmit}
-              style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-20)' }}
-            >
-              <Input
-                id="email"
-                label="Địa chỉ Email"
-                type="email"
-                placeholder="email@tramspace.com"
-                leftIcon="mail"
-                value={form.email}
-                onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
-                required
-                error={errors.email}
-              />
-
-              <Input
-                id="password"
-                label="Mật khẩu"
-                type="password"
-                placeholder="••••••••"
-                leftIcon="lock"
-                value={form.password}
-                onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))}
-                required
-                error={errors.password}
-              />
-
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={form.remember}
-                    onChange={(e) => setForm((p) => ({ ...p, remember: e.target.checked }))}
-                    style={{ accentColor: 'var(--color-accent)', width: 16, height: 16 }}
-                  />
-                  <span style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-medium)', color: 'var(--color-ink-soft)' }}>
-                    Ghi nhớ đăng nhập
-                  </span>
-                </label>
-                <a onClick={e=>{e.preventDefault();startFlow(true)}} href="#" style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-medium)', color: 'var(--color-accent)', textDecoration: 'none' }}>
-                  Quên mật khẩu?
-                </a>
-              </div>
-
-              <button type="button" onClick={()=>startFlow(false)}>Gửi mã xác minh email</button>
-              {flow && <fieldset>
-                <input aria-label="Mã trong email" placeholder="Mã trong email" value={flow.code||''} onChange={e=>setFlow({...flow,code:e.target.value})}/>
-                {flow.reset&&<input type="password" autoComplete="new-password" placeholder="Mật khẩu mới" onChange={e=>setFlow({...flow,password:e.target.value})}/>}
-                <button type="button" onClick={confirmFlow}>Xác nhận</button>
-              </fieldset>}
-              <Button type="submit" variant="primary" fullWidth isLoading={isSubmitting}>
-                Đăng nhập
-              </Button>
-
-              {errorMessage && (
-                <div style={{ color: 'var(--color-error)', fontSize: 'var(--text-sm)', textAlign: 'center' }}>
-                  {errorMessage}
-                </div>
-              )}
-            </form>
-
-            {/* Social */}
-            <SocialAuthButtons label="đăng nhập với" />
-
-            {/* Footer */}
-            <div style={{ marginTop: 'var(--space-32)', textAlign: 'center', fontSize: 'var(--text-base)', color: 'var(--color-ink-soft)' }}>
-              Chưa có tài khoản?{' '}
-              <Link to="/register" style={{ color: 'var(--color-accent)', fontWeight: 'var(--font-weight-bold)', textDecoration: 'none' }}>Tạo tài khoản mới</Link>
-            </div>
-
-          </div>
-        </section>
-      </main>
-    </PageTransition>
-  );
+    <main className="auth">
+      <section>
+        <Brand />
+        <h1>{t(copy.everyDayHasAStory)}</h1>
+        <div className="station" />
+        <p>{t(copy.shareMomentsWithThePeopleYouLove)}</p>
+      </section>
+      <form className="card pad" onSubmit={submit}>
+        <div className="row between">
+          <h2>{t(label)}</h2>
+          <button type="button" onClick={() => setLang(lang === 'vi' ? 'en' : 'vi')}>
+            {lang === 'vi' ? 'EN' : 'VI'}
+          </button>
+        </div>
+        {signup && (
+          <>
+            {input('fullName', copy.fullName, 'text', { autoComplete: 'name', maxLength: 50 })}
+            {input('dob', copy.dateOfBirth, 'date')}
+            <label>
+              {t(copy.gender)}
+              <select name="gender">
+                <option value="OTHER">{t(copy.other)}</option>
+                <option value="FEMALE">{t(copy.female)}</option>
+                <option value="MALE">{t(copy.male)}</option>
+              </select>
+            </label>
+          </>
+        )}
+        {!((verify && challenge) || reset) && input('email', 'Email', 'email', { autoComplete: 'email' })}
+        {verify && challenge && (
+          <>
+            {input('code', copy.hint6DigitEmailCode, 'text', {
+              pattern: '[0-9]{6}',
+              inputMode: 'numeric',
+              autoComplete: 'one-time-code',
+            })}
+            <button type="button" onClick={() => setChallenge(null)}>
+              {t(copy.resendCode)}
+            </button>
+          </>
+        )}
+        {reset &&
+          input('token', copy.fullRecoveryTokenFromEmail, 'password', {
+            autoComplete: 'off',
+          })}
+        {(login || signup || reset) &&
+          input('password', copy.password, 'password', {
+            autoComplete: login ? 'current-password' : 'new-password',
+          })}
+        {signup && (
+          <>
+            {input('confirmPassword', copy.confirmPassword, 'password', {
+              autoComplete: 'new-password',
+            })}
+            <label>
+              <input type="checkbox" name="terms" required />
+              {t(copy.iAgreeToCreateAnAccountAnd)}
+            </label>
+          </>
+        )}
+        {login && (
+          <label>
+            <input type="checkbox" name="remember" />
+            {t(copy.rememberMe)}
+          </label>
+        )}
+        <Failure error={error} />
+        <button className="primary full" disabled={pending}>
+          {pending ? t(copy.working) : t(verify && !challenge ? copy.sendCode : label)}
+        </button>
+        {login ? (
+          <>
+            <Link to="/forgot">{t(copy.forgotPassword)}</Link>
+            <Link to="/verify">{t(copy.verifyEmail)}</Link>
+            <hr />
+            <Link className="soft" to="/register">
+              {t(copy.createAccount)}
+            </Link>
+          </>
+        ) : (
+          <Link to="/login">{t(copy.signIn)}</Link>
+        )}
+      </form>
+    </main>
+  )
 }

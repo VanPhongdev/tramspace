@@ -1,61 +1,164 @@
 :root {
-    /* ============ COLOR ============ */
-    --color-ink: #16191C;
-    --color-ink-soft: #6B7280;
-    --color-surface: #FCFCFB;
-    --color-surface-alt: #F3F4F2;
-    --color-accent: #14B8A6;
-    --color-accent-ink: #0B7A70;
-
-    /* Semantic */
-    --color-success: #059669;
-    --color-success-bg: #d1fae5;
-    --color-warning: #d97706;
-    --color-warning-bg: #fef3c7;
-    --color-error: #ba1a1a;
-    --color-error-bg: #ffebee;
-
-    /* ============ TYPOGRAPHY ============ */
-    --font-family-base: 'Inter', sans-serif;
-
-    --text-xs: 12px;
-    --text-sm: 14px;
-    --text-base: 16px;
-    --text-lg: 18px;
-    --text-xl: 20px;
-    --text-2xl: 24px;
-
-    --font-weight-regular: 400;
-    --font-weight-medium: 500;
-    --font-weight-semibold: 600;
-    --font-weight-bold: 700;
-
-    /* ============ SPACING (bội số của 4) ============ */
-    --space-2: 2px;
-    --space-4: 4px;
-    --space-8: 8px;
-    --space-12: 12px;
-    --space-16: 16px;
-    --space-20: 20px;
-    --space-24: 24px;
-    --space-32: 32px;
-
-    /* ============ RADIUS ============ */
-    --radius-sm: 6px;
-    --radius-md: 10px;
-    --radius-lg: 14px;
-    --radius-full: 9999px;
-
-    /* ============ SHADOW / ELEVATION ============ */
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
-    --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
-    --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.12);
-    --shadow-primary: 0 4px 16px rgba(20, 184, 166, 0.25);
-
-    /* ============ TRANSITIONS ============ */
-    --transition-fast: 0.15s ease;
-    --transition-base: 0.2s ease;
-
-    /* ============ LAYOUT ============ */
-    --layout-feed-max-width: 600px;
+  --p-f5f6f5: #f5f6f5;
+  --p-10191d: #10191d;
+  --p-ffffff: #ffffff;
+  --p-19262c: #19262c;
+  --p-223239: #223239;
+  --p-f0f3f2: #f0f3f2;
+  --p-25353d: #25353d;
+  --p-172831: #172831;
+  --p-eef6f6: #eef6f6;
+  --p-52636b: #52636b;
+  --p-abbcc4: #abbcc4;
+  --p-00776c: #00776c;
+  --p-65dec8: #65dec8;
+  --p-102e2a: #102e2a;
+  --p-e3f3ef: #e3f3ef;
+  --p-17423f: #17423f;
+  --p-e0e7e5: #e0e7e5;
+  --p-314349: #314349;
+  --p-798984: #798984;
+  --p-81999f: #81999f;
+  --p-00685e: #00685e;
+  --p-8bead8: #8bead8;
+  --p-005950: #005950;
+  --p-50cdb8: #50cdb8;
+  --p-146844: #146844;
+  --p-88dfb0: #88dfb0;
+  --p-864800: #864800;
+  --p-ffc66e: #ffc66e;
+  --p-b32738: #b32738;
+  --p-ffa8ae: #ffa8ae;
+  --p-195fa6: #195fa6;
+  --p-9ccfff: #9ccfff;
+  --p-e6ebea: #e6ebea;
+  --p-32444b: #32444b;
+  --p-14b8a6: #14b8a6;
+  --p-fc845d: #fc845d;
+  --p-091013: #091013;
+  --p-091013aa: #091013aa;
+  --p-091013cf: #091013cf;
+  --p-09101324: #09101324;
+  --s2: 2px;
+  --s4: 4px;
+  --s8: 8px;
+  --s12: 12px;
+  --s16: 16px;
+  --s20: 20px;
+  --s24: 24px;
+  --s32: 32px;
+  --s40: 40px;
+  --s48: 48px;
+  --sm: 6px;
+  --md: 10px;
+  --control: 12px;
+  --card: 16px;
+  --panel: 18px;
+  --full: 999px;
+  --micro: 150ms;
+  --enter: 200ms;
+  --family: 'Be Vietnam Pro', sans-serif;
+  --meta: 12px;
+  --caption: 13px;
+  --secondary: 14px;
+  --body: 15px;
+  --input: 16px;
+  --section: 18px;
+  --page: 24px;
+  --display: 30px;
+}
+:root {
+  color-scheme: light;
+  --canvas: var(--p-f5f6f5);
+  --surface: var(--p-ffffff);
+  --raised: var(--p-ffffff);
+  --hover: var(--p-f0f3f2);
+  --ink: var(--p-172831);
+  --muted: var(--p-52636b);
+  --primary: var(--p-00776c);
+  --on: var(--p-ffffff);
+  --selected: var(--p-e3f3ef);
+  --line: var(--p-e0e7e5);
+  --edge: var(--p-798984);
+  --over: var(--p-00685e);
+  --press: var(--p-005950);
+  --success: var(--p-146844);
+  --warning: var(--p-864800);
+  --error: var(--p-b32738);
+  --info: var(--p-195fa6);
+  --disabled: var(--p-e6ebea);
+  --brand: var(--p-14b8a6);
+  --coral: var(--p-fc845d);
+  --white: var(--p-ffffff);
+  --black: var(--p-091013);
+  --overlay: var(--p-091013aa);
+  --shade: var(--p-091013cf);
+  --shadow: var(--p-09101324);
+  --link: var(--primary);
+  --reaction: var(--error);
+  --focus: var(--primary);
+  --online: var(--success);
+  --offline: var(--muted);
+  --unread: var(--selected);
+  --skeleton: var(--disabled);
+  --button-bg: var(--primary);
+  --button-fg: var(--on);
+  --post-bg: var(--surface);
+  --menu-bg: var(--raised);
+  --menu-shadow: 0 6px 28px var(--shadow);
+  --modal-shadow: 0 16px 48px var(--overlay);
+  --gap: var(--s16);
+}
+[data-theme='dark'] {
+  color-scheme: dark;
+  --canvas: var(--p-10191d);
+  --surface: var(--p-19262c);
+  --raised: var(--p-223239);
+  --hover: var(--p-25353d);
+  --ink: var(--p-eef6f6);
+  --muted: var(--p-abbcc4);
+  --primary: var(--p-65dec8);
+  --on: var(--p-102e2a);
+  --selected: var(--p-17423f);
+  --line: var(--p-314349);
+  --edge: var(--p-81999f);
+  --over: var(--p-8bead8);
+  --press: var(--p-50cdb8);
+  --success: var(--p-88dfb0);
+  --warning: var(--p-ffc66e);
+  --error: var(--p-ffa8ae);
+  --info: var(--p-9ccfff);
+  --disabled: var(--p-32444b);
+  --brand: var(--p-14b8a6);
+  --coral: var(--p-fc845d);
+  --white: var(--p-ffffff);
+  --black: var(--p-091013);
+  --overlay: var(--p-091013aa);
+  --shade: var(--p-091013cf);
+  --shadow: var(--p-09101324);
+  --link: var(--primary);
+  --reaction: var(--error);
+  --focus: var(--primary);
+  --online: var(--success);
+  --offline: var(--muted);
+  --unread: var(--selected);
+  --skeleton: var(--disabled);
+  --button-bg: var(--primary);
+  --button-fg: var(--on);
+  --post-bg: var(--surface);
+  --menu-bg: var(--raised);
+  --menu-shadow: 0 6px 28px var(--shadow);
+  --modal-shadow: 0 16px 48px var(--overlay);
+  --gap: var(--s16);
+}
+:root {
+  --field-border: var(--edge);
+  --link-ink: var(--primary);
+  --bar: 68px;
+  --rail: 60px;
+  --target: 44px;
+  --content: 720px;
+  --sheet: 530px;
+  --hair: 1px solid var(--line);
+  --shade-image: linear-gradient(transparent, var(--shade));
 }

@@ -1,85 +1,167 @@
-import { BrowserRouter, Routes, Route, Navigate, useLocation, Outlet } from 'react-router-dom';
-// 
-
-import MainLayout from './components/layout/MainLayout';
-import LoginPage from './pages/LoginPage';
-import RegisterPage from './pages/RegisterPage';
-import HomePage from './pages/HomePage';
-import ProfilePage from './pages/ProfilePage';
-import { AuthProvider, useAuth } from './context/AuthContext';
-import { ToastProvider } from './context/ToastContext';
-import { ConfirmProvider } from './context/ConfirmContext';
-
-// 
-
-/* ─── Protected Route ─────────────────────────────────────────── */
-function ProtectedRoute() {
-  const { user, loading } = useAuth();
-
-  if (loading) return null; // or a loading spinner
-
-  if (!user) {
-    return <Navigate to="/login" replace />;
-  }
-  return <Outlet />;
+import { copy } from './lib/copy'
+import { useState, useEffect, useLayoutEffect, lazy, Suspense } from 'react'
+import { createBrowserRouter, RouterProvider, Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { Context, useApp, usePreference } from './lib/state'
+import api from './lib/api'
+import MainLayout from './components/layout/MainLayout'
+import HomePage from './pages/HomePage'
+import { Failure } from './components/UI'
+const Auth = lazy(() => import('./pages/LoginPage')),
+  Profile = lazy(() => import('./pages/ProfilePage')),
+  Settings = lazy(() => import('./pages/Settings'))
+function Workspace() {
+  const [client] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: { retry: false, refetchOnWindowFocus: 'always', networkMode: 'always' },
+          mutations: { networkMode: 'always', retry: false },
+        },
+      }),
+  )
+  const location = useLocation()
+  useEffect(() => () => client.clear(), [client])
+  useLayoutEffect(() => {
+    const key = location.key
+    const id = requestAnimationFrame(() => scrollTo(0, scrollPositions.get(key) || 0))
+    return () => {
+      cancelAnimationFrame(id)
+      scrollPositions.set(key, scrollY)
+    }
+  }, [location.key])
+  return (
+    <QueryClientProvider client={client}>
+      <Routes>
+        <Route element={<MainLayout />}>
+          {['/', '/saved', '/posts/:id'].map((path) => (
+            <Route key={path} path={path} element={<HomePage />} />
+          ))}
+          <Route path="/profile/:handle" element={<Profile />} />
+          <Route path="/settings/*" element={<Settings />} />
+          <Route path="*" element={<Navigate replace to="/" />} />
+        </Route>
+      </Routes>
+    </QueryClientProvider>
+  )
 }
-
-/* ─── Public Route (Only for non-logged in users) ─────────────── */
-function PublicRoute() {
-  const { user, loading } = useAuth();
-
-  if (loading) return null; // or a loading spinner
-
-  if (user) {
-    return <Navigate to="/" replace />;
-  }
-  return <Outlet />;
+const scrollPositions = new Map()
+function Router() {
+  const { user, t } = useApp()
+  return (
+    <Suspense fallback={<p role="status">{t(copy.loading)}</p>}>
+      {user ? (
+        <Workspace key={user.id} />
+      ) : (
+        <Routes>
+          {['login', 'register', 'verify', 'forgot', 'reset'].map((mode) => (
+            <Route key={mode} path={'/' + mode} element={<Auth key={mode} mode={mode} />} />
+          ))}
+          <Route path="*" element={<Navigate replace to="/login" />} />
+        </Routes>
+      )}
+    </Suspense>
+  )
 }
-
-/* ─── App ─────────────────────────────────────────────────────── */
+const router = createBrowserRouter([{ path: '*', element: <Router /> }])
 export default function App() {
+  const [theme, setTheme] = usePreference('tram-theme', 'system'),
+    [lang, setLang] = usePreference('tram-lang', 'vi')
+  const [os, setOs] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches),
+    dark = theme === 'dark' || (theme === 'system' && os)
+  const [user, setUser] = useState(),
+    [error, setError] = useState(),
+    [toast, notify] = useState(''),
+    [attempt, retry] = useState(0)
+  const t = (s) => (lang === 'en' ? s.split('|')[1] || s.split('|')[0] : s.split('|')[0])
+  useLayoutEffect(() => {
+    document.documentElement.lang = lang
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+    document.querySelector('link[rel=icon]').href = dark ? '/dark.svg' : '/light.svg'
+  }, [lang, dark])
+  useEffect(() => {
+    const media = matchMedia('(prefers-color-scheme: dark)'),
+      update = () => setOs(media.matches)
+    media.addEventListener('change', update)
+    history.scrollRestoration = 'manual'
+    return () => media.removeEventListener('change', update)
+  }, [])
+  useEffect(() => {
+    if (toast) {
+      const id = setTimeout(() => notify(''), 3600)
+      return () => clearTimeout(id)
+    }
+  }, [toast])
+  useEffect(() => {
+    let active = true
+    const end = () => {
+      api.clear()
+      scrollPositions.clear()
+      setUser(null)
+      notify(copy.sessionEndedSignInAgain)
+    }
+    const sync = (e) => {
+      if (e.key === 'tramspace_logout' || e.key === 'tram-account') end()
+    }
+    window.addEventListener('storage', sync)
+    window.addEventListener('session-ended', end)
+    api
+      .refresh()
+      .then((r) => {
+        if (active) setUser(r.data.self)
+      })
+      .catch((e) => {
+        if (!active) return
+        if (e.message === 'Logged out' || [401, 403].includes(e.response?.status)) setUser(null)
+        else setError(e)
+      })
+    return () => {
+      active = false
+      window.removeEventListener('storage', sync)
+      window.removeEventListener('session-ended', end)
+    }
+  }, [attempt])
+  function forget() {
+    api.clear()
+    localStorage.setItem('tramspace_logout', '1')
+    setUser(null)
+    scrollPositions.clear()
+  }
+  async function logout() {
+    try {
+      await api.logout()
+    } catch {
+      notify(copy.signedOutLocallyRevocationUnconfirmed)
+    } finally {
+      forget()
+    }
+  }
   return (
-    <ConfirmProvider>
-      <ToastProvider>
-        <AuthProvider>
-          <BrowserRouter>
-            <Routes>
-              {/* Auth pages — không có Navbar */}
-              <Route element={<PublicRoute />}>
-                <Route path="/login" element={<LoginPage />} />
-                <Route path="/register" element={<RegisterPage />} />
-              </Route>
-
-              {/* App pages — có Navbar qua MainLayout */}
-              <Route element={<ProtectedRoute />}>
-                <Route element={<MainLayout />}>
-                  <Route path="/" element={<HomePage view="feed" />} />
-                  <Route path="/saved" element={<HomePage view="saved" />} />
-                  <Route path="/explore" element={<PlaceholderPage title="Khám phá" />} />
-                  <Route path="/community" element={<PlaceholderPage title="Cộng đồng" />} />
-                  <Route path="/reels" element={<PlaceholderPage title="Thước phim" />} />
-                  <Route path="/events" element={<PlaceholderPage title="Sự kiện" />} />
-                  <Route path="/profile/:handle" element={<ProfilePage />} />
-                  <Route path="/settings" element={<PlaceholderPage title="Cài đặt" />} />
-                </Route>
-              </Route>
-
-              {/* Fallback */}
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </BrowserRouter>
-        </AuthProvider>
-      </ToastProvider>
-    </ConfirmProvider>
-  );
-}
-
-/* Placeholder nhanh cho các trang chưa xây dựng */
-function PlaceholderPage({ title }) {
-  return (
-    <div style={{ padding: 32 }}>
-      <h1 style={{ fontSize: 24, fontWeight: 700, color: '#161d1b' }}>{title}</h1>
-      <p style={{ color: '#3c4947', marginTop: 8 }}>Trang này đang được xây dựng.</p>
-    </div>
-  );
+    <Context.Provider
+      value={{ theme, setTheme, lang, setLang, t, dark, user, setUser, notify, logout, forget }}
+    >
+      <>
+        {error ? (
+          <main className="solo">
+            <Failure error={error} />
+            <button
+              onClick={() => {
+                setError(null)
+                retry(attempt + 1)
+              }}
+            >
+              {t(copy.retry)}
+            </button>
+          </main>
+        ) : user === undefined ? (
+          <p role="status">{t(copy.loading)}</p>
+        ) : (
+          <RouterProvider router={router} />
+        )}
+        <div role="status" className="toast">
+          {toast && t(toast)}
+        </div>
+      </>
+    </Context.Provider>
+  )
 }

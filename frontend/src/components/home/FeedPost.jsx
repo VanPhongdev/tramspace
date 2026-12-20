@@ -1,352 +1,404 @@
-import { useState, useRef, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import Avatar from '../ui/Avatar/Avatar';
-import Button from '../ui/Button/Button';
-import MediaGrid from '../ui/MediaGrid/MediaGrid';
-import Modal from '../ui/Modal/Modal';
-import api from '../../lib/api';
-import PostDetailModal from './PostDetailModal';
-import CreatePost from './CreatePost';
-import { formatNumber, formatRelativeTime } from '../../utils/format';
-
-/**
- * FeedPost — Post card dùng chung cho HomePage và ProfilePage.
- * Props: post (object), showPinned (bool), currentUser (object), isModalView (bool)
- */
-export default function FeedPost({ post, showPinned = false, currentUser, isModalView = false, onFocusComment, onPostDeleted, onPostUpdated }) {
-  const [liked, setLiked] = useState(post.liked ?? false);
-  const [saved, setSaved] = useState(post.saved ?? false);
-  const [likeCount, setLikeCount] = useState(post.likeCount ?? post.likes ?? 0);
-  const [commentCount, setCommentCount] = useState(post.commentCount ?? post.comments ?? 0);
-  const [showModal, setShowModal] = useState(false);
-
-  // 3-dot menu state
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef(null);
-
-  // Edit modal state (uses CreatePost)
-  const [editOpen, setEditOpen] = useState(false);
-
-  // Delete confirm state
-  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
-  const [deleteLoading, setDeleteLoading] = useState(false);
-
-  const isAuthor = currentUser?.id === post.author?.id;
-  const navigate = useNavigate();
-
-  const goToProfile = (e) => {
-    e.stopPropagation();
-    const handle = post.author?.username || post.author?.id;
-    if (handle) navigate(`/profile/${handle}`);
-  };
-
-  // Close menu on outside click
-  useEffect(() => {
-    const handler = (e) => {
-      if (menuRef.current && !menuRef.current.contains(e.target)) {
-        setMenuOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, []);
-
-  const toggleLike = async () => {
-    const wasLiked = liked;
-    const nextLiked = !wasLiked;
-    setLiked(nextLiked);
-    setLikeCount((prev) => {
-      const num = parseInt(prev, 10) || 0;
-      return num + (nextLiked ? 1 : -1);
-    });
-    try {
-      await api.toggleLikePost(post.id);
-    } catch (err) {
-      console.error('request_failed');
-      setLiked(wasLiked);
-      setLikeCount((prev) => {
-        const num = parseInt(prev, 10) || 0;
-        return num + (wasLiked ? 1 : -1);
-      });
-    }
-  };
-
-  const toggleSave = async () => {
-    const wasSaved = saved;
-    setSaved(!wasSaved);
-    try {
-      await api.toggleSavePost(post.id);
-    } catch (err) {
-      console.error('request_failed');
-      setSaved(wasSaved);
-    }
-  };
-
-  const handleEdit = async (content, files, visibility, retained) => {
-    try {
-      const kept=(post.assetIds||[]).filter((_,i)=>retained.includes(post.images[i]))
-      if(kept.length+files.length>10)throw Error('Tối đa 10 ảnh')
-      const assetIds=[...kept,...await api.upload(files)]
-      const updated = await api.updatePost(post.id, { content, visibility,assetIds,version:post.version });
-      setEditOpen(false);
-      if (onPostUpdated) onPostUpdated(updated);
-    } catch (err) {
-      console.error('request_failed');
-      throw err; // let CreatePost keep draft
-    }
-  };
-
-  const handleDelete = async () => {
-    setDeleteLoading(true);
-    try {
-      await api.deletePost(post.id);
-      setDeleteConfirmOpen(false);
-      if (onPostDeleted) onPostDeleted(post.id);
-    } catch (err) {
-      console.error('request_failed');
-    } finally {
-      setDeleteLoading(false);
-    }
-  };
-
+import { copy } from '../../lib/copy'
+import { useRef, useState, useEffect } from 'react'
+import { useQueryClient, useMutation } from '@tanstack/react-query'
+import { Link, useNavigate } from 'react-router-dom'
+import {
+  Heart,
+  ThumbsUp,
+  HandHeart,
+  Bookmark,
+  MessageCircle,
+  Ellipsis,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Globe,
+  Users,
+  Lock,
+  Send,
+} from 'lucide-react'
+import { Person, Icon, Dialog, Menu, Confirm, Status, Failure } from '../UI'
+import { request, useAction, useApp, patchEntity, useList, denied, useGuard } from '../../lib/state'
+import CreatePost from './CreatePost'
+const reactions = {
+  LIKE: [copy.like, ThumbsUp],
+  LOVE: [copy.love, Heart],
+  SUPPORT: [copy.support, HandHeart],
+}
+function Reaction({ item, comment = false }) {
+  const { t, notify } = useApp(),
+    client = useQueryClient(),
+    path = (comment ? 'comments/' : 'posts/') + item.id + '/reaction'
+  const mutation = useMutation({
+    mutationFn: (kind) => request(path, kind ? 'PUT' : 'DELETE', kind ? { type: kind } : undefined),
+    onMutate: async (kind) => {
+      await client.cancelQueries({ queryKey: ['list'] })
+      await client.cancelQueries({ queryKey: ['post', item.id] })
+      const before = { reaction: item.reaction, liked: item.liked, likeCount: item.likeCount }
+      patchEntity(client, item.id, {
+        reaction: kind,
+        liked: !!kind,
+        likeCount: item.likeCount + Number(!!kind) - Number(item.liked),
+      })
+      return before
+    },
+    onSuccess: (r) => patchEntity(client, item.id, { reaction: r.mine, liked: r.liked, likeCount: r.total }),
+    onError: (e, _, before) => {
+      patchEntity(client, item.id, before)
+      notify(copy.reactionNotSavedPleaseRetry)
+      if (denied(e)) client.resetQueries()
+    },
+    onSettled: () => client.invalidateQueries(),
+  })
+  const [label, Symbol] = reactions[item.reaction || 'LIKE']
   return (
-    <>
-      <article className="feed-post" style={isModalView ? { margin: 0, borderRadius: 0, border: 'none', boxShadow: 'none' } : {}}>
-        {/* Pinned banner */}
-        {showPinned && post.pinned && (
-          <div className="feed-post-pinned-banner">
-            <span className="material-symbols-outlined">push_pin</span>
-            <span>Đã ghim</span>
-          </div>
-        )}
-
-        {/* Header */}
-        <div className="feed-post-header">
-          <div className="feed-post-author">
-            {/* Avatar — click để xem profile */}
-            <span
-              onClick={goToProfile}
-              style={{ cursor: 'pointer', display: 'flex', flexShrink: 0 }}
-              title={`Xem trang cá nhân ${post.author?.name}`}
-            >
-              <Avatar
-                src={post.author?.avatarUrl}
-                name={post.author?.name}
-                id={post.author?.id}
-                size="md"
-              />
-            </span>
-            <div>
-              <div className="feed-author-meta">
-                {/* Tên — click để xem profile */}
-                <span
-                  className="feed-author-name"
-                  onClick={goToProfile}
-                  style={{ cursor: 'pointer' }}
-                  title={`Xem trang cá nhân ${post.author?.name}`}
-                >
-                  {post.author?.name}
-                </span>
-                {post.author?.badge && (
-                  <span
-                    className="feed-author-badge"
-                    style={{ background: `${post.author.badgeColor}22`, color: post.author.badgeColor }}
-                  >
-                    {post.author.badge}
-                  </span>
-                )}
-              </div>
-              <p className="feed-post-time">
-                {formatRelativeTime(post.createdAt || post.time)}
-                {post.location && <> • {post.location}</>}
-                {post.visibility && (
-                  <span className="material-symbols-outlined feed-privacy-icon" style={{ fontSize: 14, marginLeft: 6, verticalAlign: 'middle' }}>
-                    {post.visibility === 'PUBLIC' ? 'public' : post.visibility === 'FRIENDS' ? 'group' : 'lock'}
-                  </span>
-                )}
-              </p>
-            </div>
-          </div>
-
-          {/* 3-dot menu */}
-          <div ref={menuRef} style={{ position: 'relative' }}>
+    <div className="row compact">
+      <button
+        disabled={mutation.isPending}
+        aria-pressed={item.liked}
+        onClick={() => mutation.mutate(item.liked ? null : 'LIKE')}
+      >
+        <Symbol />
+        {t(label)}
+        {comment && ' ' + item.likeCount}
+      </button>
+      <Menu label={copy.chooseReaction} trigger={<ChevronDown />}>
+        {(close) =>
+          Object.entries(reactions).map(([key, [name, I]]) => (
             <button
-              className="icon-btn"
-              aria-label="Tùy chọn"
-              onClick={() => setMenuOpen((prev) => !prev)}
-            >
-              <span className="material-symbols-outlined">more_horiz</span>
-            </button>
-
-            {menuOpen && (
-              <div style={{
-                position: 'absolute',
-                top: '110%',
-                right: 0,
-                background: 'var(--color-surface)',
-                border: '1px solid var(--color-border)',
-                borderRadius: 12,
-                boxShadow: '0 8px 24px rgba(0,0,0,0.12)',
-                minWidth: 200,
-                zIndex: 100,
-                overflow: 'hidden',
-              }}>
-                {/* Lưu bài viết — ai cũng dùng được */}
-                <button
-                  onClick={() => { toggleSave(); setMenuOpen(false); }}
-                  style={menuItemStyle}
-                >
-                  <span className="material-symbols-outlined" style={{ fontSize: 20, color: saved ? 'var(--color-primary)' : 'inherit' }}>
-                    {saved ? 'bookmark' : 'bookmark_border'}
-                  </span>
-                  {saved ? 'Bỏ lưu bài viết' : 'Lưu bài viết'}
-                </button>
-
-                {/* Chỉnh sửa & Xóa — chỉ dành cho tác giả */}
-                {isAuthor && (
-                  <>
-                    <div style={{ height: 1, background: 'var(--color-border)', margin: '4px 0' }} />
-                    <button
-                      onClick={() => { setEditOpen(true); setMenuOpen(false); }}
-                      style={menuItemStyle}
-                    >
-                      <span className="material-symbols-outlined" style={{ fontSize: 20 }}>edit</span>
-                      Chỉnh sửa bài viết
-                    </button>
-                    <button
-                      onClick={() => { setDeleteConfirmOpen(true); setMenuOpen(false); }}
-                      style={{ ...menuItemStyle, color: '#e11d48' }}
-                    >
-                      <span className="material-symbols-outlined" style={{ fontSize: 20, color: '#e11d48' }}>delete</span>
-                      Xóa bài viết
-                    </button>
-                  </>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Content */}
-        <div className="feed-post-content">
-          <p>{post.content}</p>
-        </div>
-
-        {post.hasImage && post.images?.length > 0 && (
-          <MediaGrid images={post.images} maxDisplay={4} />
-        )}
-
-        {/* Actions */}
-        <div className="feed-post-actions">
-          <div className="feed-actions-left">
-            <button
-              className={`feed-action-btn ${liked ? 'liked' : ''}`}
-              onClick={toggleLike}
-              aria-label="Thích"
-            >
-              <span
-                className="material-symbols-outlined"
-                style={{ fontVariationSettings: liked ? "'FILL' 1" : "'FILL' 0" }}
-              >
-                favorite
-              </span>
-              <span>Thích ({formatNumber(likeCount)})</span>
-            </button>
-
-            <button
-              className="feed-action-btn"
-              aria-label="Bình luận"
+              disabled={mutation.isPending}
+              key={key}
               onClick={() => {
-                if (isModalView && onFocusComment) {
-                  onFocusComment();
-                } else {
-                  setShowModal(true);
-                }
+                close()
+                mutation.mutate(key)
               }}
             >
-              <span className="material-symbols-outlined">chat_bubble</span>
-              <span>Bình luận ({formatNumber(commentCount)})</span>
+              <I />
+              {t(name)}
             </button>
-
-            <button className="feed-action-btn secondary" aria-label="Chia sẻ">
-              <span className="material-symbols-outlined">share</span>
-              <span>Chia sẻ ({formatNumber(post.shareCount ?? post.shares ?? 0)})</span>
-            </button>
+          ))
+        }
+      </Menu>
+    </div>
+  )
+}
+function People({ id }) {
+  const q = useList('posts/' + id + '/reactions'),
+    { t } = useApp()
+  return (
+    <>
+      {q.items.map((x) => (
+        <Person user={x} key={x.userId}>
+          {t(reactions[x.kind][0])}
+        </Person>
+      ))}
+      <Status q={q} />
+    </>
+  )
+}
+function Thumbnail({ src, alt }) {
+  const [broken, mark] = useState(false)
+  const { t } = useApp()
+  return broken ? (
+    <span>{t(copy.imageUnavailable)}</span>
+  ) : (
+    <img
+      loading="lazy"
+      crossOrigin={src?.includes('/api/v1/assets/') ? 'use-credentials' : undefined}
+      src={src}
+      alt={alt}
+      onError={() => mark(true)}
+    />
+  )
+}
+function Media({ post }) {
+  const { t } = useApp(),
+    [index, show] = useState(null),
+    [failed, fail] = useState(false),
+    photos = post.images
+  useEffect(() => {
+    if (index === null) return
+    const move = (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        fail(false)
+        show((i) => (i + photos.length + (e.key === 'ArrowLeft' ? -1 : 1)) % photos.length)
+      }
+    }
+    window.addEventListener('keydown', move)
+    return () => window.removeEventListener('keydown', move)
+  }, [index, photos.length])
+  if (!photos.length) return null
+  function step(by) {
+    fail(false)
+    show((index + photos.length + by) % photos.length)
+  }
+  return (
+    <>
+      <div className="media-grid">
+        {photos.map((src, i) => (
+          <button key={src} onClick={() => show(i)}>
+            <Thumbnail src={src} alt={t(copy.postImage) + ' ' + (i + 1)} />
+          </button>
+        ))}
+      </div>
+      {index !== null && (
+        <Dialog
+          variant="viewer"
+          title={t(copy.photo) + ' ' + (index + 1) + ' / ' + photos.length}
+          close={() => {
+            show(null)
+            fail(false)
+          }}
+        >
+          <div className="frame">
+            {failed ? (
+              <button onClick={() => fail(false)}>{t(copy.imageUnavailableRetry)}</button>
+            ) : (
+              <img
+                crossOrigin={photos[index]?.includes('/api/v1/assets/') ? 'use-credentials' : undefined}
+                src={photos[index]}
+                alt={t(copy.postImage) + ' ' + (index + 1)}
+                onError={() => fail(true)}
+              />
+            )}
+            {photos.length > 1 && (
+              <>
+                <Icon autoFocus label={copy.previous} onClick={() => step(-1)}>
+                  <ChevronLeft />
+                </Icon>
+                <Icon label={copy.next} onClick={() => step(1)}>
+                  <ChevronRight />
+                </Icon>
+              </>
+            )}
           </div>
-
-          <button
-            className={`icon-btn ${saved ? 'saved' : ''}`}
-            onClick={toggleSave}
-            aria-label={saved ? 'Bỏ lưu' : 'Lưu bài viết'}
+          <Person user={post.author} />
+          <p>{post.content}</p>
+        </Dialog>
+      )}
+    </>
+  )
+}
+function Thread({ postId, parent }) {
+  const { t } = useApp(),
+    client = useQueryClient(),
+    path = parent ? 'comments/' + parent + '/replies' : 'posts/' + postId + '/comments'
+  const q = useList(path),
+    key = ['draft', path],
+    [text, set] = useState(() => client.getQueryData(key) || ''),
+    attempt = useRef()
+  useGuard(!!text)
+  const add = useAction(
+    () => {
+      attempt.current ??= crypto.randomUUID()
+      return request(path, 'POST', { text }, { headers: { 'Idempotency-Key': attempt.current } })
+    },
+    () => {
+      set('')
+      client.removeQueries({ queryKey: key })
+      attempt.current = null
+    },
+  )
+  if (denied(q.error)) return <Status q={q} />
+  return (
+    <div className="thread">
+      <form
+        className="row"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (text.trim() && !add.isPending) add.mutate()
+        }}
+      >
+        <input
+          placeholder={t(parent ? copy.reply : copy.writeAComment)}
+          aria-label={t(parent ? copy.replyAlt : copy.comment)}
+          value={text}
+          maxLength={2000}
+          disabled={add.isPending}
+          onChange={(e) => {
+            attempt.current = null
+            set(e.target.value)
+            client.setQueryData(key, e.target.value)
+          }}
+        />
+        <button
+          type="submit"
+          className="icon"
+          aria-label={t(copy.send)}
+          disabled={!text.trim() || add.isPending}
+        >
+          <Send />
+        </button>
+      </form>
+      <Failure error={add.error} />
+      {q.items.map((item) => (
+        <Comment key={item.id} item={item} postId={postId} nested={!!parent} />
+      ))}
+      <Status q={q} empty={copy.noRepliesYet} />
+    </div>
+  )
+}
+function Comment({ item, postId, nested }) {
+  const { t, user } = useApp(),
+    [replies, expand] = useState(false),
+    [confirm, ask] = useState(false)
+  const remove = useAction(() => request('comments/' + item.id, 'DELETE'))
+  return (
+    <section className="comment">
+      {item.isDeleted ? (
+        <small>{t(copy.commentDeleted)}</small>
+      ) : (
+        <>
+          <div className="row between">
+            <Person user={item.author} />
+            {item.author.id === user.id && (
+              <Menu label={copy.commentOptions} trigger={<Ellipsis />}>
+                {(close) => (
+                  <button
+                    onClick={() => {
+                      close()
+                      ask(true)
+                    }}
+                  >
+                    {t(copy.delete)}
+                  </button>
+                )}
+              </Menu>
+            )}
+          </div>
+          <p>{item.content}</p>
+          <Reaction item={item} comment />
+        </>
+      )}
+      {!nested && (!item.isDeleted || item.replyCount > 0) && (
+        <button aria-expanded={replies} onClick={() => expand(!replies)}>
+          {t(replies ? copy.collapse : copy.replyAlt)} ({item.replyCount})
+        </button>
+      )}
+      {replies && <Thread postId={postId} parent={item.id} />}
+      {confirm && <Confirm title={copy.deleteComment} run={() => remove.mutate()} close={() => ask(false)} />}
+    </section>
+  )
+}
+export default function FeedPost({ post, detail = false }) {
+  const { t, lang, notify } = useApp(),
+    navigate = useNavigate(),
+    client = useQueryClient()
+  const [view, set] = useState(''),
+    [open, expand] = useState(detail),
+    close = () => set('')
+  const save = useAction(
+    () => request('me/saved/' + post.id, post.saved ? 'DELETE' : 'PUT'),
+    () => {
+      patchEntity(client, post.id, { saved: !post.saved })
+      if (post.saved)
+        client.setQueryData(
+          ['list', 'me/saved'],
+          (old) =>
+            old && {
+              ...old,
+              pages: old.pages.map((p) => ({ ...p, data: p.data.filter((x) => x.id !== post.id) })),
+            },
+        )
+      notify(post.saved ? copy.removedFromSaved : copy.saved)
+    },
+  )
+  const remove = useAction(
+    () => request('posts/' + post.id, 'DELETE'),
+    () => {
+      patchEntity(client, post.id, {}, true)
+      client.removeQueries({ queryKey: ['post', post.id] })
+      if (detail) navigate('/', { replace: true })
+    },
+  )
+  const [Visibility, label] = {
+    PUBLIC: [Globe, copy.public],
+    FRIENDS: [Users, copy.friendsAlt],
+    PRIVATE: [Lock, copy.onlyMe],
+  }[post.visibility]
+  return (
+    <article className="card" data-post={post.id}>
+      <div className="pad">
+        <div className="row between">
+          <Person user={post.author}>
+            <time dateTime={post.createdAt}>
+              {new Date(post.createdAt).toLocaleString(lang, {
+                day: 'numeric',
+                month: 'short',
+                hour: '2-digit',
+                minute: '2-digit',
+              })}
+            </time>{' '}
+            · <Visibility /> {t(label)}
+          </Person>
+          <Icon
+            disabled={save.isPending}
+            aria-pressed={post.saved}
+            label={post.saved ? copy.unsave : copy.save}
+            onClick={() => save.mutate()}
           >
-            <span
-              className="material-symbols-outlined"
-              style={{ fontVariationSettings: saved ? "'FILL' 1" : "'FILL' 0", color: saved ? 'var(--color-primary)' : undefined }}
-            >
-              bookmark
-            </span>
+            <Bookmark />
+          </Icon>
+          <Menu label={copy.postOptions} trigger={<Ellipsis />}>
+            {(hide) => (
+              <>
+                <Link onClick={hide} to={'/posts/' + post.id}>
+                  {t(copy.viewPost)}
+                </Link>
+                {post.viewerState.canEdit && (
+                  <button
+                    onClick={() => {
+                      hide()
+                      set('edit')
+                    }}
+                  >
+                    {t(copy.editPost)}
+                  </button>
+                )}
+                {post.viewerState.canDelete && (
+                  <button
+                    onClick={() => {
+                      hide()
+                      set('delete')
+                    }}
+                  >
+                    {t(copy.deletePost)}
+                  </button>
+                )}
+              </>
+            )}
+          </Menu>
+        </div>
+        {post.content && <p>{post.content}</p>}
+      </div>
+      <Media post={post} />
+      <div className="pad foot">
+        <div className="row between">
+          <button onClick={() => set('people')}>
+            <Heart />
+            {post.likeCount.toLocaleString(lang)} {t(copy.reactions)}
+          </button>
+          <Link to={'/posts/' + post.id}>
+            {post.commentCount.toLocaleString(lang)} {t(copy.comments)}
+          </Link>
+        </div>
+        <div className="row actions">
+          <Reaction item={post} />
+          <button aria-expanded={open} onClick={() => expand(!open)}>
+            <MessageCircle />
+            {t(open ? copy.collapse : copy.comment)}
           </button>
         </div>
-
-        {showModal && !isModalView && (
-          <PostDetailModal
-            post={post}
-            currentUser={currentUser}
-            initialCommentCount={commentCount}
-            onCommentCountChange={(change) => setCommentCount((prev) => prev + change)}
-            onClose={() => setShowModal(false)}
-          />
-        )}
-      </article>
-
-      {/* ── Edit via CreatePost ──────────────────────────────────── */}
-      <CreatePost
-        isOpen={editOpen}
-        currentUser={currentUser}
-        editPost={post}
-        onSubmit={handleEdit}
-        onClose={() => setEditOpen(false)}
-      />
-
-      {/* ── Delete Confirm Modal ─────────────────────────────────────── */}
-      <Modal isOpen={deleteConfirmOpen} onClose={() => setDeleteConfirmOpen(false)}>
-        <Modal.Body style={{ padding: 'var(--space-32)', textAlign: 'center' }}>
-          <span className="material-symbols-outlined" style={{ display: 'block', fontSize: 48, color: 'var(--color-error)', marginBottom: 'var(--space-16)' }}>
-            delete_forever
-          </span>
-          <h3 style={{ margin: '0 0 var(--space-8)', fontSize: 'var(--text-xl)', fontWeight: 'var(--font-weight-bold)', color: 'var(--color-ink)' }}>
-            Xóa bài viết?
-          </h3>
-          <p style={{ margin: '0 0 var(--space-32)', color: 'var(--color-ink-soft)', fontSize: 'var(--text-base)' }}>
-            Bài viết sẽ bị xóa vĩnh viễn và không thể khôi phục.
-          </p>
-          <div style={{ display: 'flex', gap: 'var(--space-12)', justifyContent: 'center' }}>
-            <Button variant="secondary" onClick={() => setDeleteConfirmOpen(false)}>
-              Hủy
-            </Button>
-            <Button variant="danger" onClick={handleDelete} isLoading={deleteLoading}>
-              Xóa bài viết
-            </Button>
-          </div>
-        </Modal.Body>
-      </Modal>
-    </>
-  );
+        {open && <Thread postId={post.id} />}
+      </div>
+      {view === 'people' && (
+        <Dialog title={copy.reactionsAlt} close={close}>
+          <People id={post.id} />
+        </Dialog>
+      )}
+      {view === 'edit' && <CreatePost post={post} close={close} />}
+      {view === 'delete' && <Confirm title={copy.deleteThisPost} close={close} run={() => remove.mutate()} />}
+      <Failure error={remove.error || save.error} />
+    </article>
+  )
 }
-
-/* ── Styles ─────────────────────────────────────────────────────── */
-const menuItemStyle = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: 'var(--space-12)',
-  width: '100%',
-  padding: 'var(--space-12) var(--space-16)',
-  background: 'none',
-  border: 'none',
-  cursor: 'pointer',
-  fontSize: 'var(--text-sm)',
-  fontWeight: 'var(--font-weight-medium)',
-  color: 'var(--color-ink)',
-  textAlign: 'left',
-  transition: 'background 0.15s',
-};

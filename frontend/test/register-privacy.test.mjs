@@ -4,28 +4,49 @@ import { readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import vm from 'node:vm'
 
-// Execute the actual submit handler without mounting the rest of the browser.
-const source = readFileSync(new URL('../src/pages/RegisterPage.jsx', import.meta.url), 'utf8').replaceAll('\r', '')
-const handler = source.slice(source.indexOf('const handleSubmit'), source.indexOf('  return (\n    <PageTransition>'))
-  .replace("import('../lib/api')", 'Promise.resolve({default: api})')
+const source = readFileSync(new URL('../src/lib/forms.js', import.meta.url), 'utf8').replaceAll('export ', '')
 for (const success of [true, false]) {
   test('SEC-02 registration logs no form on ' + (success ? 'success' : 'failure'), async () => {
-    const password = randomUUID()
-    const form = {fullName: 'Lab User', email: 'synthetic@example.invalid', dob:'2000-01-01',
-      gender:'1', terms:true, password, confirmPassword:password}
-    let calls = 0, leaked = false, finished = false
-    const quiet = () => {}
-    const record = (...args) => { leaked ||= [password, form.email].some(x => JSON.stringify(args).includes(x)) }
-    const context = {TextEncoder,form, validateEmail: () => true, setErrors:quiet, setIsSubmitting:quiet,
-      toast:{success:quiet}, navigate:()=>{finished = success}, setErrorMessage:m=>{if(m) finished = !success},
-      console:new Proxy({}, {get:()=>record}), api:{register: async body=>{
-        if(body.password === password) calls++
-        if(!success) throw new Error('synthetic rejection')
-      }}}
-    vm.runInNewContext(handler + '\nhandleSubmit({preventDefault(){}})', context)
-    await new Promise(resolve=>setImmediate(resolve))
-    assert.equal(calls,1)
-    assert.equal(finished,true)
-    assert.equal(leaked,false)
+    const password = randomUUID(),
+      email = 'synthetic@example.invalid'
+    let calls = 0,
+      leaked = false
+    const context = {
+      TextEncoder,
+      console: new Proxy(
+        {},
+        {
+          get:
+            () =>
+            (...args) => {
+              leaked ||= [password, email].some((x) => JSON.stringify(args).includes(x))
+            },
+        },
+      ),
+    }
+    vm.runInNewContext(source, context)
+    const submit = context.register(
+      {
+        fullName: 'Lab User',
+        email,
+        password,
+        confirmPassword: password,
+        terms: true,
+        gender: 'OTHER',
+        dob: '2000-01-01',
+      },
+      {
+        register: async (body) => {
+          assert.equal(body.password, password)
+          calls++
+          if (!success) throw Error('synthetic rejection')
+          return { success }
+        },
+      },
+    )
+    if (success) assert.equal((await submit).success, true)
+    else await assert.rejects(submit, /synthetic rejection/)
+    assert.equal(calls, 1)
+    assert.equal(leaked, false)
   })
 }

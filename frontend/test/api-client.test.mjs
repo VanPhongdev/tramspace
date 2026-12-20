@@ -21,7 +21,7 @@ test('reload, concurrent refresh and retry once without local token storage', as
   transport.get = async () => ({ data: { data: { csrfToken: 'fixture' } } })
   transport.post = async (url, body, config) => {
     assert.equal(config.headers['X-CSRF-Token'], 'fixture')
-    assert.equal(url, '/api/auth/refresh')
+    assert.equal(url, '/api/v1/auth/refresh')
     rotations++
     return { data: { data: { accessToken: 'issued' } } }
   }
@@ -44,55 +44,33 @@ test('reload, concurrent refresh and retry once without local token storage', as
   assert.equal(rotations, 1)
   await assert.rejects(() => context.apiMethods.upload(Array(11).fill({})), /10/)
 })
-test('INTEGRATION-883 no upload beyond limit in both pickers', () => {
-  for (const [file, fn] of [
-    ['pages/HomePage.jsx', 'handleQuickImageSelect'],
-    ['components/home/CreatePost.jsx', 'handleImageChange'],
-  ]) {
-    const s = load(file)
-    const start = s.indexOf('const ' + fn + ' =')
-    const handler = s.slice(start, s.indexOf('\n  };', start) + 5)
-    let blocked = 0
-    vm.runInNewContext(handler + '\n' + fn + '({target:{files:Array(11)}})', {
-      window: { alert: () => blocked++ },
-      imagePreviews: [],
-      MAX_IMAGES: 10,
-    })
-    assert.equal(blocked, 1)
-  }
+test('INTEGRATION-883 shared picker prevents eleventh image and enforces byte limit', async () => {
+  const { acceptFiles } = await import('../src/lib/forms.js')
+  const photo = { type: 'image/jpeg', size: 8388608 }
+  assert.ok(acceptFiles(Array(11).fill(photo)))
+  assert.ok(acceptFiles([photo], 10))
+  assert.ok(acceptFiles([{ ...photo, size: 8388609 }]))
+  assert.equal(acceptFiles(Array(10).fill(photo)), undefined)
 })
 test('registration errors reach the DOB input', async () => {
-  const s = load('pages/RegisterPage.jsx')
-  const handler = s
-    .slice(s.indexOf('const handleSubmit'), s.indexOf('  return (\n    <PageTransition>'))
-    .replace("import('../lib/api')", 'Promise.resolve({default:api})')
-  const password = crypto.randomUUID()
-  let errors
-  vm.runInNewContext(handler + '\nhandleSubmit({preventDefault(){}})', {
-    TextEncoder,
-    form: {
+  const { register } = await import('../src/lib/forms.js')
+  const result = await register(
+    {
       fullName: 'Test Lab',
       email: 'lab@example.invalid',
-      gender: 'MALE',
-      terms: true,
+      password: 'test-test-test',
+      confirmPassword: 'test-test-test',
       dob: '2001-02-29',
-      password,
-      confirmPassword: password,
+      terms: true,
     },
-    validateEmail: () => true,
-    setErrors: (x) => (errors = x),
-    setIsSubmitting() {},
-    setErrorMessage() {},
-    api: {
+    {
       register: async () => {
         throw { response: { data: { errors: { dateOfBirth: ['date'] } } } }
       },
     },
-  })
-  await new Promise((resolve) => setImmediate(resolve))
-  assert.equal(errors.dob, 'date')
+  )
+  assert.equal(result.errors.dob, 'date')
 })
-
 test('INTEGRATION-884 missing confirmation cannot publish, offline logout blocks bootstrap', async () => {
   const paths = [],
     storage = new Map()
