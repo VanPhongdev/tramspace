@@ -1,3 +1,4 @@
+import { roles } from './administration.js'
 import { atomic, actorFields, authorizePost, memberScope, postScope, missing } from '../policies/content.js'
 import { windowed } from '../pagination.js'
 import { readComment } from './comments/comments.service.js'
@@ -150,6 +151,7 @@ export function core(n, ctx) {
               locale: x.locale,
               notifications: x.notifications,
               canReview: await grant(tx, u),
+              roles: await roles(tx, u),
             }
       }
       case 60: {

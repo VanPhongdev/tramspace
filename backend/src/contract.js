@@ -45,7 +45,7 @@ const image = z.strictObject({
 })
 const schema = z.strictObject
 const patch = (shape) => schema(shape).refine((d) => Object.keys(d).some((k) => k !== 'version'))
-export const lists = [6, 21, 27, 35, 36, 38, 45, 48, 54, 57, 60, 66, 68, 69, 73, 126, 128]
+export const lists = [115, 118, 119, 121, 6, 21, 27, 35, 36, 38, 45, 48, 54, 57, 60, 66, 68, 69, 73, 126, 128]
 export const keyed = [22, 23, 37, 39, 49, 42, 67, 72]
 export function body(n, legacy) {
   const ver = legacy ? version.optional() : version
@@ -147,6 +147,17 @@ export function body(n, legacy) {
         reason: z.enum(['SPAM', 'ABUSE', 'FRAUD', 'OTHER']),
         note: z.string().trim().max(500).optional(),
       }),
+      117: schema({
+        version,
+        currentPassword: z.string().min(1).max(128),
+        reason: z.string().trim().min(3).max(500),
+        status: z.enum(['ACTIVE', 'LOCKED', 'DISABLED']),
+      }),
+      120: schema({
+        version,
+        currentPassword: z.string().min(1).max(128),
+        reason: z.string().trim().min(3).max(500),
+      }),
       71: schema({ version }),
       72: schema({
         action: z.enum(['DISMISS', 'DUPLICATE', 'RESTRICT', 'ESCALATE']),
@@ -175,6 +186,10 @@ export function query(n, legacy) {
     lists.includes(n)
       ? {
           ...{
+            115: {
+              q: z.string().trim().max(50).optional(),
+              status: z.enum(['ACTIVE', 'LOCKED', 'DISABLED', 'PENDING_EMAIL']).optional(),
+            },
             54: { direction: z.enum(['incoming', 'outgoing']), userId: uuid.optional() },
             57: { direction: z.enum(['followers', 'following']) },
             60: { q: z.string().trim().min(1).max(100), type: z.enum(['people', 'posts']) },
@@ -209,6 +224,10 @@ export const spec = {
   paths: {},
 }
 const fields = {
+  ManagedUser: 'id status version createdAt displayName? username?',
+  Change: 'id actorId targetId reason previous status createdAt',
+  ReviewItem: 'id action version createdAt reportId reviewerId reason report',
+  Metrics: 'active? posts? reports?',
   Share: 'id actor sourceId audience note? createdAt',
   ReportReceipt: 'id state createdAt',
   Report: 'id state version targetType targetId reason createdAt assigneeId? note? actions?',
@@ -257,12 +276,13 @@ const typeOf = (k) =>
           'viewerState',
           'dimensions',
           'byType',
+          'report',
           'self',
         ].includes(k)
       ? 'object'
       : ['links', 'assets', 'reservations', 'actions'].includes(k)
         ? 'array'
-        : ['seq', 'total', 'version', 'replyCount'].includes(k)
+        : ['seq', 'total', 'version', 'replyCount', 'active', 'posts', 'reports'].includes(k)
           ? 'integer'
           : [
                 'postId',

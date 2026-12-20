@@ -1,4 +1,5 @@
 import { missing, memberScope, postScope, authorizePost } from '../policies/content.js'
+import { recount } from './comments/comments.service.js'
 import { readShare } from '../policies/share.js'
 import AppError from '../utils/AppError.js'
 
@@ -64,12 +65,30 @@ export async function review(tx, n, { viewer: u, id, data: d, query: q }, list) 
   } else {
     if (row.assigneeId !== u || row.state !== 'CLAIMED') throw invalid()
     if (d.action === 'RESTRICT') {
-      if (row.targetType !== 'POST') throw new AppError('Chỉ hạn chế bài viết', 422)
-      if (!(await tx.post.count({ where: { id: row.targetId, ...postScope(u) } }))) throw missing()
-      await tx.post.update({
-        where: { id: row.targetId },
-        data: { restricted: true, version: { increment: 1 } },
-      })
+      if (row.targetType === 'COMMENT') {
+        const c = await tx.comment.findFirst({
+          where: {
+            id: row.targetId,
+            userId: row.ownerId,
+            isDeleted: false,
+            post: postScope(u),
+            user: memberScope(u),
+          },
+        })
+        if (!c) throw missing()
+        await tx.comment.update({
+          where: { id: c.id },
+          data: { moderated: true, isDeleted: true, deletedAt: new Date(), version: { increment: 1 } },
+        })
+        await recount(tx, c.postId, c.parentCommentId)
+      } else {
+        if (row.targetType !== 'POST') throw new AppError('Chỉ hạn chế bài viết', 422)
+        if (!(await tx.post.count({ where: { id: row.targetId, ...postScope(u) } }))) throw missing()
+        await tx.post.update({
+          where: { id: row.targetId },
+          data: { restricted: true, version: { increment: 1 } },
+        })
+      }
     }
     if (d.action === 'ESCALATE') {
       if (

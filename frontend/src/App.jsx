@@ -11,6 +11,7 @@ import { Failure } from './components/UI'
 const Auth = lazy(() => import('./pages/LoginPage')),
   Profile = lazy(() => import('./pages/ProfilePage')),
   Settings = lazy(() => import('./pages/Settings'))
+import Operations from './pages/Operations'
 function Workspace() {
   const [client] = useState(
     () =>
@@ -50,6 +51,7 @@ function Workspace() {
   return (
     <QueryClientProvider client={client}>
       <Routes>
+        <Route path="/operations/:id?" element={<Operations />} />
         <Route path="/review/:id?" element={<Review />} />
         <Route element={<MainLayout />}>
           <Route path="/connections" element={<Connections />} />

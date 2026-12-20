@@ -142,7 +142,7 @@ export const getCommentReplies = (id, take, skip, viewer) =>
     return thread(db, viewer, parent.postId, id, take, skip)
   })
 
-async function recount(db, postId, parentCommentId) {
+export async function recount(db, postId, parentCommentId) {
   const commentCount = await db.comment.count({ where: { postId, isDeleted: false } })
   await db.post.update({ where: { id: postId }, data: { commentCount } })
   if (parentCommentId) {

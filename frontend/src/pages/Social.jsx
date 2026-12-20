@@ -31,7 +31,7 @@ const decisions = {
   DISMISS: 'Bác báo cáo|Dismiss',
   DUPLICATE: 'Gộp trùng|Duplicate',
   ESCALATE: 'Chuyển cấp|Escalate',
-  RESTRICT: 'Hạn chế bài viết|Restrict post',
+  RESTRICT: 'Hạn chế nội dung|Restrict content',
 }
 function useResource(path) {
   return useQuery({
@@ -225,6 +225,12 @@ export function MoreSettings() {
         <Status q={q} />
       ) : (
         <>
+          {!!q.data.roles?.length && (
+            <Link to="/operations">
+              <Shield />
+              {t('Quản trị|Administration')}
+            </Link>
+          )}
           {q.data.canReview && (
             <Link to="/review">
               <Shield />
@@ -566,7 +572,7 @@ function Case({ id }) {
             {t('Quyết định|Decision')}
             <select name="action" value={choice} onChange={(e) => set(e.target.value)}>
               {Object.keys(decisions)
-                .filter((k) => k !== 'RESTRICT' || x.targetType === 'POST')
+                .filter((k) => k !== 'RESTRICT' || ['POST', 'COMMENT'].includes(x.targetType))
                 .map((k) => (
                   <option value={k} key={k}>
                     {t(decisions[k])}

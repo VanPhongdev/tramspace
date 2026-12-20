@@ -74,6 +74,7 @@ for (const [n, method, path, tag] of routes) {
       const viewer = req.user?.userId
       const auth = [1, 2, 10, 11, 12, 13].includes(n)
       if (auth) await quota(req, res, 'auth', req.ip, 10)
+      if ([117, 120].includes(n)) await quota(req, res, 'reauth', viewer, 5)
       if (n === 67) await quota(req, res, 'report', viewer, 12)
       if (viewer) await quota(req, res, 'user', viewer, 300)
       const id = req.params.id ?? req.params.postId ?? req.params.commentId ?? req.params.userId

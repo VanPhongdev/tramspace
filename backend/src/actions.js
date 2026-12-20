@@ -1,3 +1,4 @@
+import { administration } from './modules/administration.js'
 import { core } from './modules/core.js'
 import { windowed } from './pagination.js'
 import db from './lib/prisma.js'
@@ -13,6 +14,7 @@ import { missing, memberScope, authorizePost, atomic } from './policies/content.
 
 export async function action(n, ctx) {
   const { req, res, data: d, id, legacy, take, skip, viewer: u } = ctx
+  if (n >= 115 && n <= 122) return atomic((tx) => administration(tx, ctx))
   const p = {
     content: d.text ?? d.content,
     visibility: d.audience ?? d.visibility,
