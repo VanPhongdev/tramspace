@@ -17,10 +17,20 @@ export default function LoginPage({ mode }) {
     signup = mode === 'register',
     verify = mode === 'verify',
     reset = mode === 'reset'
-  const [resetToken] = useState(() => (mode === 'reset' ? window.location.hash.slice(1) : ''))
+  const [resetToken, setResetToken] = useState('')
   useEffect(() => {
-    if (resetToken) window.history.replaceState(window.history.state, '', window.location.pathname)
-  }, [resetToken])
+    if (!reset) return
+    // An email link can also land in the already open reset form.
+    function consumeLink() {
+      const token = window.location.hash.slice(1)
+      if (!token) return
+      window.history.replaceState(window.history.state, '', window.location.pathname)
+      if (/^[\da-f-]{36}\.[\w-]{43}$/i.test(token)) setResetToken(token)
+    }
+    consumeLink()
+    window.addEventListener('hashchange', consumeLink)
+    return () => window.removeEventListener('hashchange', consumeLink)
+  }, [reset])
   const label = {
     login: copy.signIn,
     register: copy.createAccount,
@@ -72,6 +82,7 @@ export default function LoginPage({ mode }) {
   }
   const input = (name, label, type = 'text', props = {}) => (
     <Field
+      key={name === 'token' ? resetToken : name}
       {...{ name, label, type }}
       error={
         fields[name]
