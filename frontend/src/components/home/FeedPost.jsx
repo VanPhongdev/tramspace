@@ -82,9 +82,12 @@ export default function FeedPost({ post, showPinned = false, currentUser, isModa
     }
   };
 
-  const handleEdit = async (content, _files, visibility) => {
+  const handleEdit = async (content, files, visibility, retained) => {
     try {
-      const updated = await api.updatePost(post.id, { content, visibility });
+      const kept=(post.assetIds||[]).filter((_,i)=>retained.includes(post.images[i]))
+      if(kept.length+files.length>10)throw Error('Tối đa 10 ảnh')
+      const assetIds=[...kept,...await api.upload(files)]
+      const updated = await api.updatePost(post.id, { content, visibility,assetIds,version:post.version });
       setEditOpen(false);
       if (onPostUpdated) onPostUpdated(updated);
     } catch (err) {

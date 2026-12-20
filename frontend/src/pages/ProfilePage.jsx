@@ -60,10 +60,7 @@ export default function ProfilePage() {
     setLoading(true)
     setError(null)
 
-    Promise.all([
-      api.getUser(handle),
-      api.getUserPosts(handle),
-    ])
+    api.getUser(handle).then(async profile=>[profile, await api.getUserPosts(profile.id)])
       .then(([userData, postsData]) => {
         if (!active) return
         setLoading(false)

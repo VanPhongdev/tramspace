@@ -30,7 +30,7 @@ export default function PersonalInfoTab({ form, updateField, cooldownInfo, isUse
                     onChange={(e) => updateField('username', e.target.value)}
                     maxLength={30}
                     placeholder="username"
-                    disabled={isUsernameOnCooldown}
+                    aria-invalid={isUsernameOnCooldown}
                 />
                 {usernameError && <p className="epm-field-error">{usernameError}</p>}
                 <p className="epm-hint">Chỉ chứa chữ, số, dấu chấm (.) và gạch dưới (_). Tối đa 30 ký tự.</p>

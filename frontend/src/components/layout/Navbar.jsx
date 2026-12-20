@@ -40,9 +40,7 @@ export default function Navbar() {
     setDropdownOpen(false);
     try {
       await api.logout();
-    } catch(e) {
-      console.error('request_failed');
-    }
+    } catch {window.alert('Đã đăng xuất trên máy này. Chưa xác nhận thu hồi phiên trên máy chủ.')}
     setUser(null);
     navigate('/login');
   };

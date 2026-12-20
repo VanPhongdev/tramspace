@@ -50,8 +50,8 @@ export default function RegisterPage() {
     if (!form.email || !validateEmail(form.email)) {
       nextErrors.email = 'Vui lòng nhập email hợp lệ'
     }
-    if (!form.password || form.password.length < 6) {
-      nextErrors.password = 'Mật khẩu cần ít nhất 6 ký tự'
+    if (!form.password || [...form.password].length < 12 || [...form.password].length > 64 || new TextEncoder().encode(form.password).length > 72) {
+      nextErrors.password = 'Mật khẩu 12–64 ký tự, tối đa 72 byte'
     }
     if (form.password !== form.confirmPassword) {
       nextErrors.confirmPassword = 'Mật khẩu xác nhận không khớp'
@@ -80,14 +80,14 @@ export default function RegisterPage() {
       api.register(payload)
         .then(() => {
           setIsSubmitting(false)
-          toast.success('Đăng ký thành công — hãy đăng nhập')
+          toast.success('Đăng ký thành công. Hãy xác minh email trước khi đăng nhập.')
           navigate('/login')
         })
         .catch((err) => {
           const fieldErrors = err?.response?.data?.errors || {}
           if (Object.keys(fieldErrors).length > 0) {
             setErrors(Object.fromEntries(
-              Object.entries(fieldErrors).map(([key, value]) => [key, Array.isArray(value) ? value[0] : value])
+              Object.entries(fieldErrors).map(([key, value]) => [({dateOfBirth:'dob',displayName:'fullName'})[key] || key, Array.isArray(value) ? value[0] : value])
             ))
             setErrorMessage(null)
           } else {

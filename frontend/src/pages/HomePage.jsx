@@ -66,7 +66,7 @@ export default function HomePage({ view = 'feed' }) {
   const handleQuickImageSelect = (e) => {
     const files = Array.from(e.target.files ?? []);
     if (!files.length) return;
-    setInitialFiles(files);
+    if(files.length>10){e.target.value='';window.alert('Tối đa 10 ảnh');return}setInitialFiles(files);
     setIsModalOpen(true);
     e.target.value = '';
   };
@@ -80,8 +80,7 @@ export default function HomePage({ view = 'feed' }) {
         feedPosts: [newPost, ...(prev?.feedPosts ?? [])],
       }))
     } catch (err) {
-      const msg = err?.response?.data?.message || err?.response?.data?.error || 'Không thể đăng bài'
-      setError(msg)
+      throw err
     }
   }
 

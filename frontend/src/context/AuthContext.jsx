@@ -20,7 +20,10 @@ export function AuthProvider({ children }) {
         setLoading(false);
       }
     };
+    const clear=()=>setUser(null)
+    window.addEventListener('session-ended',clear)
     fetchUser();
+    return ()=>window.removeEventListener('session-ended',clear)
   }, []);
 
   return (

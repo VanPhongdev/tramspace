@@ -65,7 +65,7 @@ export default function CreatePost({ currentUser, onSubmit, isOpen, onClose, ini
 
   /* ── Kiểm tra có thay đổi không (chế độ edit) ── */
   const hasChanges = isEditMode
-    ? (text !== (editPost.content ?? '') || visibility !== (editPost.visibility ?? 'FRIENDS') || imageFiles.length > 0)
+    ? (text !== (editPost.content ?? '') || visibility !== (editPost.visibility ?? 'FRIENDS') || imageFiles.length > 0 || imagePreviews.length !== (editPost.images?.length??0))
     : (text.trim().length > 0 || imageFiles.length > 0);
 
   /* ── Handlers ── */
@@ -73,11 +73,11 @@ export default function CreatePost({ currentUser, onSubmit, isOpen, onClose, ini
     if (posting || (!text.trim() && imageFiles.length === 0 && imagePreviews.length === 0)) return;
     setPosting(true);
     try {
-      await onSubmit?.(text, imageFiles, visibility);
+      await onSubmit?.(text, imageFiles, visibility,imagePreviews.filter(x=>!x.startsWith('blob:')));
       resetState();
       onClose?.();
     } catch {
-      /* keep draft */
+      window.alert('Không thể lưu bài. Vui lòng kiểm tra nội dung và thử lại.')
     } finally {
       setPosting(false);
     }
@@ -101,8 +101,8 @@ export default function CreatePost({ currentUser, onSubmit, isOpen, onClose, ini
   const handleImageChange = (e) => {
     const selected = Array.from(e.target.files ?? []);
     if (!selected.length) return;
-    const remaining = MAX_IMAGES - imageFiles.length;
-    const toAdd = selected.slice(0, remaining);
+    const remaining = MAX_IMAGES - imagePreviews.length;
+    if(selected.length>remaining){e.target.value='';window.alert('Tối đa 10 ảnh');return} const toAdd=selected;
     setImageFiles((p) => [...p, ...toAdd]);
     setImagePreviews((p) => [...p, ...toAdd.map((f) => URL.createObjectURL(f))]);
     e.target.value = '';
@@ -110,15 +110,13 @@ export default function CreatePost({ currentUser, onSubmit, isOpen, onClose, ini
 
   const handleRemoveAll = () => {
     // Chỉ revoke URL cho file mới (blob://), URL ảnh cũ không cần revoke
-    imageFiles.forEach(URL.revokeObjectURL);
+    imagePreviews.filter(x=>x.startsWith('blob:')).forEach(x=>URL.revokeObjectURL(x));
     setImageFiles([]);
     setImagePreviews([]);
   };
 
   const resetState = () => {
-    imageFiles.forEach((f) => {
-      if (typeof f !== 'string') URL.revokeObjectURL(f);
-    });
+    imagePreviews.filter(x=>x.startsWith('blob:')).forEach(x=>URL.revokeObjectURL(x));
     setText('');
     setImageFiles([]);
     setImagePreviews([]);

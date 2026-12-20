@@ -16,6 +16,23 @@ export default function LoginPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState(null)
 
+  const [flow,setFlow]=useState(null)
+  const startFlow=async reset=>{
+    try {
+    const api=(await import('../lib/api')).default
+    const {challengeId}=await api.requestCode(form.email.trim(),reset)
+    setFlow({reset,challengeId})
+    setErrorMessage(null)
+    }catch{setErrorMessage('Kiểm tra email hoặc thử lại sau')}
+  }
+  const confirmFlow=async()=>{
+    try{
+    const api=(await import('../lib/api')).default
+    await api.confirmCode(flow.reset?{token:flow.code,newPassword:flow.password}:{code:flow.code,challengeId:flow.challengeId},flow.reset)
+    setFlow(null)
+    setErrorMessage('Đã hoàn tất. Bạn có thể đăng nhập.')
+    }catch{setErrorMessage('Kiểm tra mã, thời hạn và mật khẩu mới (12–64 ký tự, tối đa 72 byte)')}
+  }
   const handleSubmit = (e) => {
     e.preventDefault();
     const nextErrors = {}
@@ -36,7 +53,7 @@ export default function LoginPage() {
     setErrorMessage(null)
     setIsSubmitting(true)
     import('../lib/api').then(({ default: api }) => {
-      api.login({ email: form.email, password: form.password })
+      api.login({ email: form.email, password: form.password, remember:form.remember })
         .then(async () => {
           try {
             const userData = await api.getMe();
@@ -125,11 +142,17 @@ export default function LoginPage() {
                     Ghi nhớ đăng nhập
                   </span>
                 </label>
-                <a href="#" style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-medium)', color: 'var(--color-accent)', textDecoration: 'none' }}>
+                <a onClick={e=>{e.preventDefault();startFlow(true)}} href="#" style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-medium)', color: 'var(--color-accent)', textDecoration: 'none' }}>
                   Quên mật khẩu?
                 </a>
               </div>
 
+              <button type="button" onClick={()=>startFlow(false)}>Gửi mã xác minh email</button>
+              {flow && <fieldset>
+                <input aria-label="Mã trong email" placeholder="Mã trong email" value={flow.code||''} onChange={e=>setFlow({...flow,code:e.target.value})}/>
+                {flow.reset&&<input type="password" autoComplete="new-password" placeholder="Mật khẩu mới" onChange={e=>setFlow({...flow,password:e.target.value})}/>}
+                <button type="button" onClick={confirmFlow}>Xác nhận</button>
+              </fieldset>}
               <Button type="submit" variant="primary" fullWidth isLoading={isSubmitting}>
                 Đăng nhập
               </Button>
