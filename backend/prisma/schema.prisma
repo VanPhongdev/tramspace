@@ -8,62 +8,92 @@ datasource db {
 }
 
 model User {
-  defaultAudience String @default("FRIENDS")
-  locale String @default("vi")
-  notifications Boolean @default(true)
-  grants RoleGrant[]
-  shares Share[]
-  reports Report[] @relation("reports")
-  assigned Report[] @relation("assigned")
-  reported Report[] @relation("reported")
-  actions ModerationAction[]
-  received Notification[] @relation("recipient")
-  initiated Notification[] @relation("initiator")
-  epoch Int @default(0)
-  version Int @default(1)
-  links String[] @default([])
-  linksPublic Boolean @default(false)
-  sessions Session[]
-  challenges Challenge[]
-  assets Asset[]
-  id               String          @id @default(uuid()) @db.Uuid
-  email            String          @unique @db.VarChar(255)
-  password         String
-  displayName      String?         @map("display_name") @db.VarChar(100)
-  avatarUrl        String?         @map("avatar_url")
-  coverUrl         String?         @map("cover_url")
-  bio              String?
-  hometown         String?         @map("hometown") @db.VarChar(150)
-  currentLocation  String?         @map("current_location") @db.VarChar(150)
-  occupation       String?         @db.VarChar(100)
-  major            String?         @db.VarChar(100)
-  gender           Int?            @db.SmallInt
-  dateOfBirth      DateTime?       @map("date_of_birth") @db.Date
-  username         String?         @unique @db.VarChar(30)
-  usernameUpdatedAt DateTime?      @map("username_updated_at") @db.Timestamp(6)
-  isEmailVerified  Boolean?        @default(false) @map("is_email_verified")
-  status           String?         @default("PENDING_EMAIL") @db.VarChar(20)
-  followersCount   Int?            @default(0) @map("followers_count")
-  followingCount   Int?            @default(0) @map("following_count")
-  friendsCount     Int?            @default(0) @map("friends_count")
-  postsCount       Int?            @default(0) @map("posts_count")
-  createdAt        DateTime?       @default(now()) @map("created_at") @db.Timestamp(6)
-  updatedAt        DateTime?       @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
-  commentLikes     CommentLike[]
-  comments         Comment[]
-  following        Follow[]        @relation("follower")
-  followers        Follow[]        @relation("following")
-  receivedRequests FriendRequest[] @relation("friend_request_receiver")
-  sentRequests     FriendRequest[] @relation("friend_request_sender")
-  otpCodes         OtpCode[]
-  postLikes        PostLike[]
-  posts            Post[]
-  refreshTokens    RefreshToken[]
-  savedPosts       SavedPost[]
-  friendListVisibility String @default("PRIVATE") @map("friend_list_visibility") @db.VarChar(20)
-  presenceEnabled Boolean @default(false) @map("presence_enabled")
-  blocks Block[] @relation("blocker")
-  blockedBy Block[] @relation("blocked")
+  stories Story[] @relation("Story_owner")
+
+  uploads Clip[] @relation("Clip_owner")
+
+  history AccountChange[] @relation("AccountChange_target")
+
+  changes AccountChange[] @relation("AccountChange_actor")
+
+  identities Identity[] @relation("Identity_user")
+
+  signals Signal[] @relation("Signal_recipient")
+
+  messages Message[] @relation("Message_sender")
+
+  joined Conversation[] @relation("Conversation_right")
+
+  started Conversation[] @relation("Conversation_left")
+
+  hiddenFrom Dismissal[] @relation("Dismissal_target")
+
+  dismissed Dismissal[] @relation("Dismissal_viewer")
+
+  attending Attendance[] @relation("Attendance_user")
+
+  events Event[] @relation("Event_owner")
+
+  memberships Membership[] @relation("Membership_user")
+
+  communities Community[] @relation("Community_owner")
+
+  defaultAudience      String             @default("FRIENDS")
+  locale               String             @default("vi")
+  notifications        Boolean            @default(true)
+  grants               RoleGrant[]
+  shares               Share[]
+  reports              Report[]           @relation("reports")
+  assigned             Report[]           @relation("assigned")
+  reported             Report[]           @relation("reported")
+  actions              ModerationAction[]
+  received             Notification[]     @relation("recipient")
+  initiated            Notification[]     @relation("initiator")
+  epoch                Int                @default(0)
+  version              Int                @default(1)
+  links                String[]           @default([])
+  linksPublic          Boolean            @default(false)
+  sessions             Session[]
+  challenges           Challenge[]
+  assets               Asset[]
+  id                   String             @id @default(uuid()) @db.Uuid
+  email                String             @unique @db.VarChar(255)
+  password             String
+  displayName          String?            @map("display_name") @db.VarChar(100)
+  avatarUrl            String?            @map("avatar_url")
+  coverUrl             String?            @map("cover_url")
+  bio                  String?
+  hometown             String?            @map("hometown") @db.VarChar(150)
+  currentLocation      String?            @map("current_location") @db.VarChar(150)
+  occupation           String?            @db.VarChar(100)
+  major                String?            @db.VarChar(100)
+  gender               Int?               @db.SmallInt
+  dateOfBirth          DateTime?          @map("date_of_birth") @db.Date
+  username             String?            @unique @db.VarChar(30)
+  usernameUpdatedAt    DateTime?          @map("username_updated_at") @db.Timestamp(6)
+  isEmailVerified      Boolean?           @default(false) @map("is_email_verified")
+  status               String?            @default("PENDING_EMAIL") @db.VarChar(20)
+  followersCount       Int?               @default(0) @map("followers_count")
+  followingCount       Int?               @default(0) @map("following_count")
+  friendsCount         Int?               @default(0) @map("friends_count")
+  postsCount           Int?               @default(0) @map("posts_count")
+  createdAt            DateTime?          @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt            DateTime?          @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
+  commentLikes         CommentLike[]
+  comments             Comment[]
+  following            Follow[]           @relation("follower")
+  followers            Follow[]           @relation("following")
+  receivedRequests     FriendRequest[]    @relation("friend_request_receiver")
+  sentRequests         FriendRequest[]    @relation("friend_request_sender")
+  otpCodes             OtpCode[]
+  postLikes            PostLike[]
+  posts                Post[]
+  refreshTokens        RefreshToken[]
+  savedPosts           SavedPost[]
+  friendListVisibility String             @default("PRIVATE") @map("friend_list_visibility") @db.VarChar(20)
+  presenceEnabled      Boolean            @default(false) @map("presence_enabled")
+  blocks               Block[]            @relation("blocker")
+  blockedBy            Block[]            @relation("blocked")
 
   @@index([followersCount(sort: Desc)], map: "idx_users_followers_count")
   @@index([updatedAt(sort: Desc)], map: "idx_users_updated_at")
@@ -96,26 +126,32 @@ model OtpCode {
 }
 
 model Post {
-  restricted Boolean @default(false)
-  shares Share[]
-  alerts Notification[]
-  version Int @default(1)
-  id           String     @id @default(uuid()) @db.Uuid
-  userId       String     @map("user_id") @db.Uuid
+  groupId String?    @db.Uuid
+  group   Community? @relation(fields: [groupId], references: [id])
+  reel    Clip?
+  tags    Topic[]
+
+  restricted   Boolean        @default(false)
+  shares       Share[]
+  alerts       Notification[]
+  version      Int            @default(1)
+  id           String         @id @default(uuid()) @db.Uuid
+  userId       String         @map("user_id") @db.Uuid
   content      String?
-  visibility   String?    @default("FRIENDS") @db.VarChar(20)
-  likeCount    Int?       @default(0) @map("like_count")
-  commentCount Int?       @default(0) @map("comment_count")
-  isDeleted    Boolean?   @default(false) @map("is_deleted")
-  deletedAt    DateTime?  @map("deleted_at") @db.Timestamp(6)
-  createdAt    DateTime?  @default(now()) @map("created_at") @db.Timestamp(6)
-  updatedAt    DateTime?  @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
+  visibility   String?        @default("FRIENDS") @db.VarChar(20)
+  likeCount    Int?           @default(0) @map("like_count")
+  commentCount Int?           @default(0) @map("comment_count")
+  isDeleted    Boolean?       @default(false) @map("is_deleted")
+  deletedAt    DateTime?      @map("deleted_at") @db.Timestamp(6)
+  createdAt    DateTime?      @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt    DateTime?      @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
   comments     Comment[]
   media        Media[]
   likes        PostLike[]
   savedBy      SavedPost[]
-  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
+  @@index([groupId, createdAt])
   @@index([userId], map: "idx_posts_user")
   @@index([createdAt(sort: Desc)], map: "idx_posts_created_at")
   @@index([isDeleted, visibility], map: "idx_posts_deleted_visibility")
@@ -123,8 +159,8 @@ model Post {
 }
 
 model Media {
-  assetId String? @unique @db.Uuid
-  asset Asset? @relation(fields:[assetId],references:[id],onDelete:Restrict)
+  assetId            String?   @unique @db.Uuid
+  asset              Asset?    @relation(fields: [assetId], references: [id], onDelete: Restrict)
   id                 String    @id @default(uuid()) @db.Uuid
   postId             String    @map("post_id") @db.Uuid
   imageUrl           String    @map("image_url")
@@ -137,24 +173,26 @@ model Media {
 }
 
 model Comment {
-  version Int @default(1)
-  alerts Notification[]
-  id              String        @id @default(uuid()) @db.Uuid
-  postId          String        @map("post_id") @db.Uuid
-  userId          String        @map("user_id") @db.Uuid
-  parentCommentId String?       @map("parent_comment_id") @db.Uuid
+  moderated Boolean @default(false)
+
+  version         Int            @default(1)
+  alerts          Notification[]
+  id              String         @id @default(uuid()) @db.Uuid
+  postId          String         @map("post_id") @db.Uuid
+  userId          String         @map("user_id") @db.Uuid
+  parentCommentId String?        @map("parent_comment_id") @db.Uuid
   content         String
-  likeCount       Int?          @default(0) @map("like_count")
-  replyCount      Int?          @default(0) @map("reply_count")
-  isDeleted       Boolean?      @default(false) @map("is_deleted")
-  deletedAt       DateTime?     @map("deleted_at") @db.Timestamp(6)
-  createdAt       DateTime?     @default(now()) @map("created_at") @db.Timestamp(6)
-  updatedAt       DateTime?     @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
+  likeCount       Int?           @default(0) @map("like_count")
+  replyCount      Int?           @default(0) @map("reply_count")
+  isDeleted       Boolean?       @default(false) @map("is_deleted")
+  deletedAt       DateTime?      @map("deleted_at") @db.Timestamp(6)
+  createdAt       DateTime?      @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt       DateTime?      @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
   likes           CommentLike[]
-  parentComment   Comment?      @relation("CommentReplies", fields: [parentCommentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  replies         Comment[]     @relation("CommentReplies")
-  post            Post          @relation(fields: [postId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  parentComment   Comment?       @relation("CommentReplies", fields: [parentCommentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  replies         Comment[]      @relation("CommentReplies")
+  post            Post           @relation(fields: [postId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user            User           @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@index([postId], map: "idx_comments_post")
   @@index([parentCommentId], map: "idx_comments_parent")
@@ -162,7 +200,7 @@ model Comment {
 }
 
 model PostLike {
-  kind String @default("LIKE") @db.VarChar(12)
+  kind      String    @default("LIKE") @db.VarChar(12)
   userId    String    @map("user_id") @db.Uuid
   postId    String    @map("post_id") @db.Uuid
   createdAt DateTime? @default(now()) @map("created_at") @db.Timestamp(6)
@@ -185,7 +223,7 @@ model SavedPost {
 }
 
 model CommentLike {
-  kind String @default("LIKE") @db.VarChar(12)
+  kind      String    @default("LIKE") @db.VarChar(12)
   userId    String    @map("user_id") @db.Uuid
   commentId String    @map("comment_id") @db.Uuid
   createdAt DateTime? @default(now()) @map("created_at") @db.Timestamp(6)
@@ -198,18 +236,19 @@ model CommentLike {
 
 model Block {
   createdAt DateTime @default(now())
-  actorId String @map("actor_id") @db.Uuid
-  targetId String @map("target_id") @db.Uuid
-  actor User @relation("blocker", fields: [actorId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  target User @relation("blocked", fields: [targetId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  actorId   String   @map("actor_id") @db.Uuid
+  targetId  String   @map("target_id") @db.Uuid
+  actor     User     @relation("blocker", fields: [actorId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  target    User     @relation("blocked", fields: [targetId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
   @@id([actorId, targetId])
   @@index([targetId])
   @@map("blocks")
 }
 
 model Follow {
-  source String @default("UNKNOWN") @db.VarChar(16)
-  suppressed Boolean @default(false)
+  source      String    @default("UNKNOWN") @db.VarChar(16)
+  suppressed  Boolean   @default(false)
   followerId  String    @map("follower_id") @db.Uuid
   followingId String    @map("following_id") @db.Uuid
   createdAt   DateTime? @default(now()) @map("created_at") @db.Timestamp(6)
@@ -223,14 +262,14 @@ model Follow {
 }
 
 model FriendRequest {
-  alerts Notification[]
-  id         String    @id @default(uuid()) @db.Uuid
-  senderId   String    @map("sender_id") @db.Uuid
-  receiverId String    @map("receiver_id") @db.Uuid
-  status     String    @db.VarChar(20)
-  createdAt  DateTime? @default(now()) @map("created_at") @db.Timestamp(6)
-  receiver   User      @relation("friend_request_receiver", fields: [receiverId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  sender     User      @relation("friend_request_sender", fields: [senderId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  alerts     Notification[]
+  id         String         @id @default(uuid()) @db.Uuid
+  senderId   String         @map("sender_id") @db.Uuid
+  receiverId String         @map("receiver_id") @db.Uuid
+  status     String         @db.VarChar(20)
+  createdAt  DateTime?      @default(now()) @map("created_at") @db.Timestamp(6)
+  receiver   User           @relation("friend_request_receiver", fields: [receiverId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  sender     User           @relation("friend_request_sender", fields: [senderId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@index([senderId], map: "idx_friend_requests_sender")
   @@index([receiverId], map: "idx_friend_requests_receiver")
@@ -238,152 +277,383 @@ model FriendRequest {
 }
 
 model Session {
-  id String @id @default(uuid()) @db.Uuid
-  userId String @db.Uuid
-  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
-  epoch Int
-  device String
-  digest String @unique
-  generation Int @default(0)
-  remember Boolean
-  createdAt DateTime @default(now())
-  lastActiveAt DateTime @default(now())
-  expiresAt DateTime
-  revokedAt DateTime?
-  @@index([userId,revokedAt])
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @db.Uuid
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  epoch        Int
+  device       String
+  digest       String    @unique
+  generation   Int       @default(0)
+  remember     Boolean
+  createdAt    DateTime  @default(now())
+  lastActiveAt DateTime  @default(now())
+  expiresAt    DateTime
+  revokedAt    DateTime?
+
+  @@index([userId, revokedAt])
 }
+
 model Challenge {
-  id String @id @default(uuid()) @db.Uuid
-  userId String @db.Uuid
-  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
-  purpose String
-  digest String
-  attempts Int @default(0)
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose   String
+  digest    String
+  attempts  Int       @default(0)
   expiresAt DateTime
-  usedAt DateTime?
-  @@index([userId,purpose,usedAt])
+  usedAt    DateTime?
+
+  @@index([userId, purpose, usedAt])
 }
+
 model Asset {
-  id String @id @default(uuid()) @db.Uuid
-  ownerId String @db.Uuid
-  owner User @relation(fields:[ownerId],references:[id],onDelete:Restrict)
-  draftId String @db.Uuid
-  purpose String
-  state String @default("RESERVED")
-  providerRef String @unique
-  mime String
-  size Int
-  width Int
-  height Int
-  media Media?
-  createdAt DateTime @default(now())
-  expiresAt DateTime
-  @@index([state,expiresAt])
-  @@index([ownerId,draftId])
+  story Story?
+
+  id          String   @id @default(uuid()) @db.Uuid
+  ownerId     String   @db.Uuid
+  owner       User     @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  draftId     String   @db.Uuid
+  purpose     String
+  state       String   @default("RESERVED")
+  providerRef String   @unique
+  mime        String
+  size        Int
+  width       Int
+  height      Int
+  media       Media?
+  createdAt   DateTime @default(now())
+  expiresAt   DateTime
+
+  @@index([state, expiresAt])
+  @@index([ownerId, draftId])
 }
+
 model Receipt {
-  key String @id
-  digest String
-  result Json
+  key       String   @id
+  digest    String
+  result    Json
   expiresAt DateTime
+
   @@index([expiresAt])
 }
+
 model Outbox {
-  alerts Notification[]
-  id String @id @default(uuid()) @db.Uuid
-  uniqueKey String @unique
-  topic String
-  version Int @default(1)
-  payload Json
-  state String @default("WAITING")
-  attempts Int @default(0)
-  availableAt DateTime @default(now())
-  lease String?
-  createdAt DateTime @default(now())
-  @@index([state,availableAt])
+  alerts      Notification[]
+  id          String         @id @default(uuid()) @db.Uuid
+  uniqueKey   String         @unique
+  topic       String
+  version     Int            @default(1)
+  payload     Json
+  state       String         @default("WAITING")
+  attempts    Int            @default(0)
+  availableAt DateTime       @default(now())
+  lease       String?
+  createdAt   DateTime       @default(now())
+
+  @@index([state, availableAt])
 }
+
 model Inbox {
-  eventId String @id @db.Uuid
-  topic String
+  eventId    String   @id @db.Uuid
+  topic      String
   receivedAt DateTime @default(now())
 }
 
 model Share {
- alerts Notification[]
- id String @id @default(uuid()) @db.Uuid
- actorId String @db.Uuid
- actor User @relation(fields:[actorId], references:[id], onDelete:Cascade)
- sourceId String @db.Uuid
- source Post @relation(fields:[sourceId],references:[id],onDelete:Cascade)
- audience String
- note String?
- createdAt DateTime @default(now())
- deletedAt DateTime?
- @@index([actorId,createdAt,id])
- @@index([sourceId])
+  alerts    Notification[]
+  id        String         @id @default(uuid()) @db.Uuid
+  actorId   String         @db.Uuid
+  actor     User           @relation(fields: [actorId], references: [id], onDelete: Cascade)
+  sourceId  String         @db.Uuid
+  source    Post           @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  audience  String
+  note      String?
+  createdAt DateTime       @default(now())
+  deletedAt DateTime?
+
+  @@index([actorId, createdAt, id])
+  @@index([sourceId])
 }
+
 model RoleGrant {
- id String @id @default(uuid()) @db.Uuid
- userId String @db.Uuid
- user User @relation(fields:[userId],references:[id],onDelete:Cascade)
- role String
- scope String
- revokedAt DateTime?
- expiresAt DateTime?
- @@index([userId,role,scope])
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      String
+  scope     String
+  revokedAt DateTime?
+  expiresAt DateTime?
+
+  @@index([userId, role, scope])
 }
+
 model Report {
- id String @id @default(uuid()) @db.Uuid
- reporterId String @db.Uuid
- reporter User @relation("reports",fields:[reporterId],references:[id])
- assigneeId String? @db.Uuid
- assignee User? @relation("assigned",fields:[assigneeId],references:[id])
- ownerId String @db.Uuid
- owner User @relation("reported",fields:[ownerId],references:[id])
- targetType String
- targetId String @db.Uuid
- reason String
- note String?
- state String @default("OPEN")
- version Int @default(1)
- createdAt DateTime @default(now())
- actions ModerationAction[]
- @@index([reporterId,createdAt,id])
- @@index([state,createdAt,id])
- @@index([targetType,targetId])
+  id         String             @id @default(uuid()) @db.Uuid
+  reporterId String             @db.Uuid
+  reporter   User               @relation("reports", fields: [reporterId], references: [id])
+  assigneeId String?            @db.Uuid
+  assignee   User?              @relation("assigned", fields: [assigneeId], references: [id])
+  ownerId    String             @db.Uuid
+  owner      User               @relation("reported", fields: [ownerId], references: [id])
+  targetType String
+  targetId   String             @db.Uuid
+  reason     String
+  note       String?
+  state      String             @default("OPEN")
+  version    Int                @default(1)
+  createdAt  DateTime           @default(now())
+  actions    ModerationAction[]
+
+  @@index([reporterId, createdAt, id])
+  @@index([state, createdAt, id])
+  @@index([targetType, targetId])
 }
+
 model ModerationAction {
- id String @id @default(uuid()) @db.Uuid
- reportId String @db.Uuid
- report Report @relation(fields:[reportId],references:[id])
- reviewerId String @db.Uuid
- reviewer User @relation(fields:[reviewerId],references:[id])
- action String
- reason String
- createdAt DateTime @default(now())
- version Int
- @@unique([reportId,version])
+  id         String   @id @default(uuid()) @db.Uuid
+  reportId   String   @db.Uuid
+  report     Report   @relation(fields: [reportId], references: [id])
+  reviewerId String   @db.Uuid
+  reviewer   User     @relation(fields: [reviewerId], references: [id])
+  action     String
+  reason     String
+  createdAt  DateTime @default(now())
+  version    Int
+
+  @@unique([reportId, version])
 }
+
 model Notification {
- id String @id @default(uuid()) @db.Uuid
- recipientId String @db.Uuid
- recipient User @relation("recipient",fields:[recipientId],references:[id],onDelete:Cascade)
- actorId String @db.Uuid
- actor User @relation("initiator",fields:[actorId],references:[id],onDelete:Cascade)
- eventId String @db.Uuid
- event Outbox @relation(fields:[eventId],references:[id],onDelete:Cascade)
- seq Int @unique @default(autoincrement())
- kind String
- postId String? @db.Uuid
- post Post? @relation(fields:[postId],references:[id],onDelete:Cascade)
- commentId String? @db.Uuid
- comment Comment? @relation(fields:[commentId],references:[id],onDelete:Cascade)
- requestId String? @db.Uuid
- request FriendRequest? @relation(fields:[requestId],references:[id],onDelete:Cascade)
- shareId String? @db.Uuid
- share Share? @relation(fields:[shareId],references:[id],onDelete:Cascade)
- readAt DateTime?
- createdAt DateTime @default(now())
- @@unique([recipientId,eventId])
- @@index([recipientId,readAt,seq])
+  id          String         @id @default(uuid()) @db.Uuid
+  recipientId String         @db.Uuid
+  recipient   User           @relation("recipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  actorId     String         @db.Uuid
+  actor       User           @relation("initiator", fields: [actorId], references: [id], onDelete: Cascade)
+  eventId     String         @db.Uuid
+  event       Outbox         @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  seq         Int            @unique @default(autoincrement())
+  kind        String
+  postId      String?        @db.Uuid
+  post        Post?          @relation(fields: [postId], references: [id], onDelete: Cascade)
+  commentId   String?        @db.Uuid
+  comment     Comment?       @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  requestId   String?        @db.Uuid
+  request     FriendRequest? @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  shareId     String?        @db.Uuid
+  share       Share?         @relation(fields: [shareId], references: [id], onDelete: Cascade)
+  readAt      DateTime?
+  createdAt   DateTime       @default(now())
+
+  @@unique([recipientId, eventId])
+  @@index([recipientId, readAt, seq])
+}
+
+model Community {
+  members Membership[] @relation("Membership_group")
+
+  id          String   @id @default(uuid()) @db.Uuid
+  createdAt   DateTime @default(now())
+  name        String
+  description String
+  mode        String
+  closed      Boolean  @default(false)
+  version     Int      @default(1)
+  posts       Post[]
+  ownerId     String   @db.Uuid
+  owner       User     @relation("Community_owner", fields: [ownerId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt, id])
+  @@index([ownerId, createdAt])
+}
+
+model Membership {
+  id        String    @id @default(uuid()) @db.Uuid
+  createdAt DateTime  @default(now())
+  role      String
+  state     String
+  groupId   String    @db.Uuid
+  group     Community @relation("Membership_group", fields: [groupId], references: [id], onDelete: Restrict)
+  userId    String    @db.Uuid
+  user      User      @relation("Membership_user", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([groupId, userId])
+  @@index([createdAt, id])
+  @@index([groupId, createdAt])
+  @@index([userId, createdAt])
+}
+
+model Event {
+  attendees Attendance[] @relation("Attendance_event")
+
+  id        String   @id @default(uuid()) @db.Uuid
+  createdAt DateTime @default(now())
+  name      String
+  location  String
+  startsAt  DateTime
+  endsAt    DateTime
+  zone      String
+  audience  String
+  cancelled Boolean  @default(false)
+  version   Int      @default(1)
+  ownerId   String   @db.Uuid
+  owner     User     @relation("Event_owner", fields: [ownerId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt, id])
+  @@index([startsAt])
+  @@index([ownerId, createdAt])
+}
+
+model Attendance {
+  id        String   @id @default(uuid()) @db.Uuid
+  createdAt DateTime @default(now())
+  state     String
+  eventId   String   @db.Uuid
+  event     Event    @relation("Attendance_event", fields: [eventId], references: [id], onDelete: Restrict)
+  userId    String   @db.Uuid
+  user      User     @relation("Attendance_user", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([eventId, userId])
+  @@index([createdAt, id])
+  @@index([eventId, createdAt])
+  @@index([userId, createdAt])
+}
+
+model Topic {
+  id        String   @id @default(uuid()) @db.Uuid
+  createdAt DateTime @default(now())
+  name      String   @unique
+  posts     Post[]
+
+  @@index([createdAt, id])
+}
+
+model Dismissal {
+  id        String   @id @default(uuid()) @db.Uuid
+  createdAt DateTime @default(now())
+  viewerId  String   @db.Uuid
+  viewer    User     @relation("Dismissal_viewer", fields: [viewerId], references: [id], onDelete: Restrict)
+  targetId  String   @db.Uuid
+  target    User     @relation("Dismissal_target", fields: [targetId], references: [id], onDelete: Restrict)
+
+  @@unique([viewerId, targetId])
+  @@index([createdAt, id])
+  @@index([viewerId, createdAt])
+  @@index([targetId, createdAt])
+}
+
+model Conversation {
+  messages Message[] @relation("Message_conversation")
+
+  id        String   @id @default(uuid()) @db.Uuid
+  createdAt DateTime @default(now())
+  leftRead  Int      @default(0)
+  rightRead Int      @default(0)
+  updatedAt DateTime @default(now())
+  leftId    String   @db.Uuid
+  left      User     @relation("Conversation_left", fields: [leftId], references: [id], onDelete: Restrict)
+  rightId   String   @db.Uuid
+  right     User     @relation("Conversation_right", fields: [rightId], references: [id], onDelete: Restrict)
+
+  @@unique([leftId, rightId])
+  @@index([createdAt, id])
+  @@index([leftId, createdAt])
+  @@index([rightId, createdAt])
+}
+
+model Message {
+  id             String       @id @default(uuid()) @db.Uuid
+  createdAt      DateTime     @default(now())
+  text           String
+  seq            Int          @unique @default(autoincrement())
+  conversationId String       @db.Uuid
+  conversation   Conversation @relation("Message_conversation", fields: [conversationId], references: [id], onDelete: Restrict)
+  senderId       String       @db.Uuid
+  sender         User         @relation("Message_sender", fields: [senderId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt, id])
+  @@index([conversationId, seq])
+  @@index([conversationId, createdAt])
+  @@index([senderId, createdAt])
+}
+
+model Signal {
+  id          String   @id @default(uuid()) @db.Uuid
+  createdAt   DateTime @default(now())
+  seq         Int      @unique @default(autoincrement())
+  topic       String
+  recipientId String   @db.Uuid
+  recipient   User     @relation("Signal_recipient", fields: [recipientId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt, id])
+  @@index([recipientId, seq])
+  @@index([recipientId, createdAt])
+}
+
+model Identity {
+  id        String   @id @default(uuid()) @db.Uuid
+  createdAt DateTime @default(now())
+  provider  String
+  subject   String
+  userId    String   @db.Uuid
+  user      User     @relation("Identity_user", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, provider])
+  @@unique([provider, subject])
+  @@index([createdAt, id])
+  @@index([userId, createdAt])
+}
+
+model AccountChange {
+  id        String   @id @default(uuid()) @db.Uuid
+  createdAt DateTime @default(now())
+  reason    String
+  previous  String
+  status    String
+  actorId   String   @db.Uuid
+  actor     User     @relation("AccountChange_actor", fields: [actorId], references: [id], onDelete: Restrict)
+  targetId  String   @db.Uuid
+  target    User     @relation("AccountChange_target", fields: [targetId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt, id])
+  @@index([actorId, createdAt])
+  @@index([targetId, createdAt])
+}
+
+model Clip {
+  id        String   @id @default(uuid()) @db.Uuid
+  createdAt DateTime @default(now())
+  state     String
+  ref       String   @unique
+  mime      String
+  size      Int
+  duration  Float?
+  width     Int?
+  height    Int?
+  postId    String?  @unique @db.Uuid
+  post      Post?    @relation(fields: [postId], references: [id])
+  story     Story?
+  ownerId   String   @db.Uuid
+  owner     User     @relation("Clip_owner", fields: [ownerId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt, id])
+  @@index([state, createdAt])
+  @@index([ownerId, createdAt])
+}
+
+model Story {
+  id        String   @id @default(uuid()) @db.Uuid
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  audience  String
+  caption   String
+  assetId   String?  @unique @db.Uuid
+  asset     Asset?   @relation(fields: [assetId], references: [id])
+  clipId    String?  @unique @db.Uuid
+  clip      Clip?    @relation(fields: [clipId], references: [id])
+  ownerId   String   @db.Uuid
+  owner     User     @relation("Story_owner", fields: [ownerId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt, id])
+  @@index([expiresAt])
+  @@index([ownerId, createdAt])
 }
