@@ -165,14 +165,18 @@ function Description({ x }) {
     </>
   )
 }
-function Editor({ group, x }) {
+function Editor({ group, x, communityId }) {
   const { t } = useApp(),
     navigate = useNavigate(),
     [open, set] = useState(false),
     section = group ? 'communities' : 'events'
   const save = useAction(
     (values) =>
-      request(section + (x ? '/' + x.id : ''), x ? 'PATCH' : 'POST', { ...values, version: x?.version }),
+      request(section + (x ? '/' + x.id : ''), x ? 'PATCH' : 'POST', {
+        ...values,
+        communityId,
+        version: x?.version,
+      }),
     (row) => {
       set(false)
       navigate(row.closed ? '/discover/communities' : '/discover/' + section + '/' + row.id)
@@ -313,11 +317,16 @@ function Detail({ path, group }) {
           )}
         </div>
       </section>
-      {me?.state === 'ACTIVE' && <Group path={path} me={me} />}
+      {me?.state === 'ACTIVE' && <Group path={path} version={x.version} me={me} />}
     </>
   )
 }
-function Group({ path, me }) {
+function Group({ path, me, version }) {
+  const [recipient, select] = useState(null)
+  const transfer = useAction(
+    () => request(path, 'PATCH', { version, ownerId: recipient.userId }),
+    () => select(null),
+  )
   const [target, choose] = useState(null)
   const restrict = useAction(
     (reason) =>
@@ -337,12 +346,27 @@ function Group({ path, me }) {
   )
   return (
     <>
+      <Editor group={false} communityId={me.groupId} />
+      {recipient && (
+        <Dialog title="Chuyển quyền sở hữu|Transfer ownership" close={() => select(null)}>
+          <p>
+            {t('Bạn sẽ mất quyền chủ sở hữu. Chủ mới là|You will lose ownership. New owner')}{' '}
+            {recipient.user.displayName}
+          </p>
+          <button disabled={transfer.isPending} onClick={() => transfer.mutate()}>
+            {t('Xác nhận chuyển quyền|Confirm transfer')}
+          </button>
+        </Dialog>
+      )}
       <details className="card pad">
         <summary>{t('Thành viên|Members')}</summary>
         {!q.error &&
           q.items.map((x) => (
             <div key={x.id} className="row wrap">
               <Person user={x.user}>{t(labels[x.state === 'PENDING' ? x.state : x.role])}</Person>
+              {me.role === 'OWNER' && x.state === 'ACTIVE' && x.role !== 'OWNER' && (
+                <button onClick={() => select(x)}>{t('Chuyển quyền sở hữu|Transfer ownership')}</button>
+              )}
               {me.role !== 'MEMBER' &&
                 x.id !== me.id &&
                 x.role !== 'OWNER' &&

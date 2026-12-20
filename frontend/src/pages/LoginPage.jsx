@@ -33,16 +33,21 @@ export default function LoginPage({ mode }) {
     return () => window.removeEventListener('hashchange', consumeLink)
   }, [reset])
   const [until, setUntil] = useState(() => Number(sessionStorage.getItem('tram-auth-retry')) || 0)
+  const [resend, setResend] = useState(state?.resend || 0)
+  const deadline = ({ resendAt, serverTime }) =>
+    Date.now() + Math.max(0, Date.parse(resendAt) - Date.parse(serverTime))
   const [now, setNow] = useState(Date.now)
   const remaining = Math.max(0, Math.ceil((until - now) / 1000))
+  const wait = Math.max(0, Math.ceil((resend - now) / 1000))
+  const endAt = Math.max(resend, until)
   useEffect(() => {
-    if (!until || until <= Date.now()) return
+    if (!endAt) return
     const timer = setInterval(() => {
       setNow(Date.now())
-      if (Date.now() >= until) clearInterval(timer)
+      if (Date.now() >= endAt) clearInterval(timer)
     }, 1000)
     return () => clearInterval(timer)
-  }, [until])
+  }, [endAt])
   const label = {
     login: copy.signIn,
     register: copy.createAccount,
@@ -63,6 +68,7 @@ export default function LoginPage({ mode }) {
         const r = await api.login({ email, password, remember: !!remember })
         localStorage.setItem('tram-account', crypto.randomUUID())
         if (!localStorage.getItem('tram-lang') && r.data.self.locale) setLang(r.data.self.locale)
+        notify('')
         setUser(r.data.self)
         navigate('/', { replace: true })
       } else if (signup) {
@@ -71,7 +77,7 @@ export default function LoginPage({ mode }) {
           mark(r.errors)
           return
         }
-        navigate('/verify', { state: { challenge: r.data.challengeId } })
+        navigate('/verify', { state: { challenge: r.data.challengeId, resend: deadline(r.data) } })
       } else if ((verify && challenge) || reset) {
         if (reset && !validPassword(password)) return setError(passwordHint)
         await api.confirmCode(
@@ -82,8 +88,10 @@ export default function LoginPage({ mode }) {
         navigate('/login', { replace: true })
       } else {
         const r = await api.requestCode(email, !verify)
-        if (verify) setChallenge(r.challengeId)
-        else navigate('/reset')
+        if (verify) {
+          setChallenge(r.challengeId)
+          setResend(deadline(r))
+        } else navigate('/reset', { state: { resend: deadline(r) } })
         notify(copy.checkYourInbox)
       }
     } catch (err) {
@@ -91,7 +99,7 @@ export default function LoginPage({ mode }) {
         const seconds = Number(err.response.headers?.['retry-after'])
         if (Number.isFinite(seconds) && seconds > 0) {
           const end = Date.now() + seconds * 1000
-          sessionStorage.setItem('tram-auth-retry', String(end))
+          if (!err.response.headers?.['x-resend-at']) sessionStorage.setItem('tram-auth-retry', String(end))
           setNow(Date.now())
           setUntil(end)
         }
@@ -162,8 +170,13 @@ export default function LoginPage({ mode }) {
                 'Mã có hiệu lực 10 phút. Nhập sai tối đa 5 lần. Mã mới thay thế mã trước.|Codes expire in 10 minutes. Up to 5 incorrect attempts. A new code replaces the previous one.',
               )}
             </p>
-            <button type="button" disabled={pending || !!remaining} onClick={() => setChallenge(null)}>
+            <button
+              type="button"
+              disabled={pending || !!remaining || !!wait}
+              onClick={() => setChallenge(null)}
+            >
               {t(copy.resendCode)}
+              {wait > 0 ? ' · ' + wait + 's' : ''}
             </button>
           </>
         )}
@@ -200,7 +213,13 @@ export default function LoginPage({ mode }) {
                 'Liên kết có hiệu lực 15 phút. Chỉ dùng thư mới nhất.|Links expire in 15 minutes. Use the latest email only.',
               )}
             </p>
-            <Link to="/forgot">{t('Yêu cầu liên kết mới|Request a new link')}</Link>
+            {wait > 0 ? (
+              <span role="timer">
+                {t('Yêu cầu liên kết mới sau|Request another link in')} {wait}s
+              </span>
+            ) : (
+              <Link to="/forgot">{t('Yêu cầu liên kết mới|Request a new link')}</Link>
+            )}
           </>
         )}
         {(mode === 'forgot' || (verify && !challenge)) && (

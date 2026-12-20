@@ -27,6 +27,7 @@ export function message(e) {
 export function useList(path) {
   const q = useInfiniteQuery({
     queryKey: ['list', path],
+    refetchInterval: path === 'presence' ? 10000 : false,
     initialPageParam: null,
     queryFn: async ({ pageParam, signal }) =>
       (

@@ -12,6 +12,28 @@ export function Player({ id, auto = false, next }) {
     [loading, set] = useState(true),
     [error, fail] = useState(false),
     [attempt, retry] = useState(0)
+  const ref = useRef(null)
+  useEffect(() => {
+    const video = ref.current
+    if (!video) return
+    const pause = () => {
+      if (document.hidden) video.pause()
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) video.pause()
+    })
+    observer.observe(video)
+    document.addEventListener('visibilitychange', pause)
+    return () => {
+      observer.disconnect()
+      document.removeEventListener('visibilitychange', pause)
+      video.pause()
+      if (!video.isConnected) {
+        video.removeAttribute('src')
+        video.load()
+      }
+    }
+  }, [id, attempt, error])
   return (
     <div className="movie">
       {loading && !error && <span role="status">{t('Đang tải…|Loading…')}</span>}
@@ -26,6 +48,8 @@ export function Player({ id, auto = false, next }) {
         </button>
       ) : (
         <video
+          ref={ref}
+          onLoadStart={() => set(true)}
           crossOrigin="use-credentials"
           key={id + attempt}
           controls
@@ -46,7 +70,7 @@ export function Player({ id, auto = false, next }) {
     </div>
   )
 }
-function Publish({ reel, close }) {
+function Publish({ reel, replace, close }) {
   const { t } = useApp(),
     [progress, set] = useState(0),
     last = useRef(null)
@@ -71,11 +95,16 @@ function Publish({ reel, close }) {
       if (row.state !== 'READY') throw Error('Media unavailable')
       body.clipId = row.id
     }
+    if (replace)
+      return request('reels/' + replace.id + '/clip', 'PUT', {
+        clipId: body.clipId,
+        version: replace.version,
+      })
     return request(reel ? 'reels' : 'stories', 'POST', body)
   }, close)
   return (
     <Dialog
-      title={reel ? 'Tạo Reel|Create reel' : 'Tạo tin|Create story'}
+      title={replace ? 'Thay video|Replace video' : reel ? 'Tạo Reel|Create reel' : 'Tạo tin|Create story'}
       close={() => {
         if (!publish.isPending) close()
       }}
@@ -101,18 +130,22 @@ function Publish({ reel, close }) {
           />
         </label>
         <small>MP4 H.264 · WebM VP9 · 1080p · 200 MiB</small>
-        <label>
-          {t('Chú thích|Caption')}
-          <textarea name="caption" maxLength={250} />
-        </label>
-        <label>
-          {t('Ai có thể xem?|Audience')}
-          <select name="audience">
-            <option value="FRIENDS">{t('Bạn bè|Friends')}</option>
-            <option value="PUBLIC">{t('Công khai|Public')}</option>
-            <option value="PRIVATE">{t('Chỉ mình tôi|Only me')}</option>
-          </select>
-        </label>
+        {!replace && (
+          <>
+            <label>
+              {t('Chú thích|Caption')}
+              <textarea name="caption" maxLength={250} />
+            </label>
+            <label>
+              {t('Ai có thể xem?|Audience')}
+              <select name="audience">
+                <option value="FRIENDS">{t('Bạn bè|Friends')}</option>
+                <option value="PUBLIC">{t('Công khai|Public')}</option>
+                <option value="PRIVATE">{t('Chỉ mình tôi|Only me')}</option>
+              </select>
+            </label>
+          </>
+        )}
         {publish.isPending && <progress max="100" value={progress} />}
         <button className="primary" disabled={publish.isPending}>
           {t(publish.isPending ? 'Đang xử lý|Processing' : publish.error ? 'Thử lại|Retry' : 'Đăng|Publish')}
@@ -157,6 +190,7 @@ function Viewer({ q, index, change, close, reel = false }) {
   const { t, user } = useApp(),
     x = q.items[index],
     actor = x.owner || x.author,
+    [editing, edit] = useState(false),
     [elapsed, set] = useState(0),
     [paused, pause] = useState(false)
   const remove = useAction(() => request('stories/' + x.id, 'DELETE'), close)
@@ -191,6 +225,10 @@ function Viewer({ q, index, change, close, reel = false }) {
       <div className="row">
         <Avatar user={actor} />
         <b>{actor.name || actor.displayName}</b>
+        {reel && actor.id === user.id && (
+          <button onClick={() => edit(true)}>{t('Thay video|Replace video')}</button>
+        )}
+        {editing && <Publish reel replace={x} close={() => edit(false)} />}
         {!reel && actor.id === user.id && (
           <button disabled={remove.isPending} onClick={() => remove.mutate()}>
             {t('Xóa tin|Delete story')}

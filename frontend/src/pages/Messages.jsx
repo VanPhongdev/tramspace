@@ -2,7 +2,7 @@ import { useEffect, useState, useRef } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams, useNavigate } from 'react-router-dom'
 import { useApp, useList, useAction, request } from '../lib/state'
-import { Status, Title, Avatar } from '../components/UI'
+import { Status, Title, Avatar, Dialog } from '../components/UI'
 
 const label = (x) => x.name || x.displayName || x.username
 export default function Messages() {
@@ -67,7 +67,7 @@ export default function Messages() {
               <Avatar user={x.peer} />
               <span>
                 {label(x.peer)}
-                {presence.items.some((p) => p.id === x.peer.id && p.online) && (
+                {!presence.error && presence.items.some((p) => p.id === x.peer.id && p.online) && (
                   <small> · {t('Đang hoạt động|Online')}</small>
                 )}
               </span>
@@ -80,7 +80,26 @@ export default function Messages() {
     </div>
   )
 }
+function Picker({ pick }) {
+  const { t } = useApp(),
+    q = useList('feed')
+  return (
+    <Dialog title="Đính kèm bài viết|Attach post" close={() => pick(null)}>
+      <p>{t('Cả hai cần có quyền xem bài.|Both people need access to the post.')}</p>
+      {!q.error &&
+        q.items.map((p) => (
+          <button className="row pad" key={p.id} onClick={() => pick(p)}>
+            <Avatar user={p.author} />
+            {label(p.author)} · {p.content.slice(0, 70) || t('Đa phương tiện|Media')}
+          </button>
+        ))}
+      <Status q={q} />
+    </Dialog>
+  )
+}
 function Chat({ id, active }) {
+  const [post, attach] = useState(null),
+    [open, show] = useState(false)
   const { t, user } = useApp(),
     [text, set] = useState(''),
     key = useRef(crypto.randomUUID()),
@@ -101,9 +120,16 @@ function Chat({ id, active }) {
     return () => document.removeEventListener('visibilitychange', mark)
   }, [seq, path, client])
   const send = useAction(
-    () => request(path + '/messages', 'POST', { text }, { headers: { 'Idempotency-Key': key.current } }),
+    () =>
+      request(
+        path + '/messages',
+        'POST',
+        { text: text.trim() || undefined, resourceRef: post?.id },
+        { headers: { 'Idempotency-Key': key.current } },
+      ),
     () => {
       set('')
+      attach(null)
       key.current = crypto.randomUUID()
     },
   )
@@ -128,10 +154,30 @@ function Chat({ id, active }) {
           ))}
         <Status q={q} />
       </div>
+      {open && (
+        <Picker
+          pick={(p) => {
+            attach(p)
+            show(false)
+            key.current = crypto.randomUUID()
+          }}
+        />
+      )}
+      <button
+        disabled={send.isPending}
+        onClick={() => {
+          if (post) {
+            attach(null)
+            key.current = crypto.randomUUID()
+          } else show(true)
+        }}
+      >
+        {post ? t('Gỡ bài của |Remove post by ') + label(post.author) : t('Đính kèm bài viết|Attach post')}
+      </button>
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          if (text.trim()) send.mutate()
+          if (post || text.trim()) send.mutate()
         }}
       >
         <textarea
@@ -141,17 +187,17 @@ function Chat({ id, active }) {
             set(e.target.value)
             key.current = crypto.randomUUID()
           }}
-          required
+          required={!post}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault()
-              if (text.trim() && !send.isPending && !q.error) send.mutate()
+              if ((post || text.trim()) && !send.isPending && !q.error) send.mutate()
             }
           }}
           maxLength={4000}
           readOnly={send.isPending}
         />
-        <button className="primary" disabled={!!q.error || send.isPending || !text.trim()}>
+        <button className="primary" disabled={!!q.error || send.isPending || (!post && !text.trim())}>
           {t(send.isPending ? 'Đang gửi|Sending' : send.error ? 'Gửi lại|Retry' : 'Gửi|Send')}
         </button>
       </form>

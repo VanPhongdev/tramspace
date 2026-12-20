@@ -5,6 +5,7 @@ import { Status, Title, Dialog } from '../components/UI'
 import { request, useList, useApp, useAction } from '../lib/state'
 
 const tabs = {
+  GRANT_ADMIN: [['admin/grants', 'Phân quyền|Permissions']],
   USER_ADMIN: [['admin/users', 'Tài khoản|Accounts']],
   MODERATOR: [
     ['review/decisions', 'Xem xét lại|Reconsider'],
@@ -62,7 +63,13 @@ export default function Operations() {
               </button>
             ))}
           </div>
-          {path === 'admin/metrics' ? <Metrics /> : <Records key={path} path={path} />}
+          {path === 'admin/grants' ? (
+            <Grants />
+          ) : path === 'admin/metrics' ? (
+            <Metrics />
+          ) : (
+            <Records key={path} path={path} />
+          )}
         </>
       )}
     </main>
@@ -208,5 +215,106 @@ function Decision({ x, path }) {
         </Dialog>
       )}
     </>
+  )
+}
+
+function Grants() {
+  const { t, user } = useApp(),
+    path = 'admin/grants',
+    q = useList(path),
+    [item, choose] = useState(null)
+  const names = { PROPOSE: 'Đề xuất|Propose', APPROVE: 'Phê duyệt|Approve', REVOKE: 'Thu hồi|Revoke' }
+  const save = useAction(
+    (values) =>
+      item.action === 'PROPOSE'
+        ? request(path, 'POST', { ...values, expiresAt: new Date(values.expiresAt).toISOString() })
+        : request(path + '/' + item.requestId + '/actions', 'POST', { ...values, action: item.action }),
+    () => choose(null),
+  )
+  return (
+    <section>
+      <button className="primary" onClick={() => choose({ action: 'PROPOSE' })}>
+        {t('Đề xuất cấp quyền|Propose access')}
+      </button>
+      {!q.error &&
+        q.items.map((x) => (
+          <article key={x.id} className="pad" style={{ overflowWrap: 'anywhere' }}>
+            <strong>
+              {t(names[x.action])} · {x.role}
+            </strong>
+            <p>
+              {t('Tài khoản|Account')} {x.targetId}
+            </p>
+            <small>
+              {t('Người thực hiện|By')} {x.actorId} · {new Date(x.createdAt).toLocaleString()}
+            </small>
+            <p>{x.reason}</p>
+            {x.expiresAt && (
+              <p>
+                {t('Hết hạn|Expires')} {new Date(x.expiresAt).toLocaleString()}
+              </p>
+            )}
+            {x.targetId !== user.id &&
+              x.action !== 'REVOKE' &&
+              !q.items.some(
+                (y) => x.requestId === y.requestId && y.action !== x.action && y.action !== 'PROPOSE',
+              ) &&
+              (x.action === 'APPROVE' || x.actorId !== user.id) && (
+                <button
+                  onClick={() => choose({ ...x, action: x.action === 'APPROVE' ? 'REVOKE' : 'APPROVE' })}
+                >
+                  {t(names[x.action === 'APPROVE' ? 'REVOKE' : 'APPROVE'])}
+                </button>
+              )}
+          </article>
+        ))}
+      <Status q={q} />
+      {item && (
+        <Dialog title={names[item.action]} close={() => choose(null)}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              save.mutate(Object.fromEntries(new FormData(e.currentTarget)))
+            }}
+          >
+            {item.action === 'PROPOSE' ? (
+              <>
+                <label>
+                  {t('ID tài khoản|Account ID')}
+                  <input name="targetId" required />
+                </label>
+                <label>
+                  {t('Quyền|Permission')}
+                  <select name="role">
+                    {['ANALYST', 'MODERATOR', 'USER_ADMIN', 'REVIEWER'].map((k) => (
+                      <option key={k}>{k}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  {t('Hết hạn|Expires')}
+                  <input type="datetime-local" name="expiresAt" required />
+                </label>
+              </>
+            ) : (
+              <p>
+                {item.role} · {item.targetId}
+              </p>
+            )}
+            <label>
+              {t('Lý do|Reason')}
+              <textarea required name="reason" minLength={3} maxLength={500} />
+            </label>
+            <label>
+              {t('Mật khẩu hiện tại|Current password')}
+              <input name="currentPassword" type="password" autoComplete="current-password" required />
+            </label>
+            <button className="primary" disabled={save.isPending}>
+              {t(names[item.action])}
+            </button>
+          </form>
+        </Dialog>
+      )}
+    </section>
   )
 }
