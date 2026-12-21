@@ -2,7 +2,7 @@ import { Info } from './pages/Info'
 import { Reels } from './components/Visual'
 import { Review, ReportForm, Lists, Results, Connections, ShareDetail, Alerts } from './pages/Social'
 import { copy } from './lib/copy'
-import { useState, useEffect, useLayoutEffect, useRef, lazy, Suspense } from 'react'
+import { useState, useEffect, useLayoutEffect, lazy, Suspense } from 'react'
 import { createBrowserRouter, RouterProvider, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Context, useApp, usePreference } from './lib/state'
@@ -92,7 +92,6 @@ function Workspace() {
 }
 const scrollPositions = new Map()
 function Router() {
-  const panels = useRef(null)
   const [guest] = useState(() => new QueryClient())
   const { user, t } = useApp()
   return (
@@ -111,7 +110,7 @@ function Router() {
               }
             />
             {['login', 'register', 'verify', 'forgot', 'reset'].map((mode) => (
-              <Route key={mode} path={'/' + mode} element={<Auth key={mode} mode={mode} panels={panels} />} />
+              <Route key={mode} path={'/' + mode} element={<Auth mode={mode} />} />
             ))}
             <Route path="*" element={<Navigate replace to="/login" />} />
           </Routes>

@@ -1,3 +1,24 @@
+.auth-transition .brand img,
+.auth-transition .entry-mark img {
+  aspect-ratio: 1;
+}
+.auth-transition {
+  background: color-mix(in srgb, var(--surface) 92%, var(--brand));
+}
+@media (min-width: 1024px) {
+  .auth-transition {
+    background: linear-gradient(
+      115deg,
+      color-mix(in srgb, var(--surface) 58%, var(--p-00776c)),
+      var(--p-00776c) 48%,
+      var(--p-17423f) 52%,
+      color-mix(in srgb, var(--surface) 58%, var(--p-17423f))
+    );
+  }
+  [data-theme='dark'] .auth-transition {
+    background: linear-gradient(145deg, var(--p-17423f), var(--canvas));
+  }
+}
 .entry {
   overflow-x: clip;
   display: grid;

@@ -57,7 +57,8 @@
   --full: 999px;
   --micro: 120ms;
   --menu-enter: 145ms;
-  --auth-enter: 310ms;
+  --auth-exit: 115ms;
+  --auth-enter: 200ms;
   --media-enter: 220ms;
   --feed: 660px;
   --layer-menu: 15;

@@ -10,70 +10,83 @@ import { Brand, Field, Failure } from '../components/UI'
 import { useApp } from '../lib/state'
 import { register, validPassword, passwordHint } from '../lib/forms'
 import api from '../lib/api'
-// Only the incoming form is mounted. Keep geometry, never a clone of a credential field.
-function usePanelMotion(mode, panels) {
-  const node = useRef(null),
-    origin = useRef()
-  useLayoutEffect(() => {
-    if (!panels || !['login', 'register'].includes(mode)) return
-    const container = node.current,
-      art = container.querySelector('.entry-art'),
-      form = container.querySelector('form')
-    // StrictMode replays layout effects on the same mount. Retain the outgoing panel geometry.
-    if (origin.current === undefined) origin.current = panels.current
-    const previous = origin.current
-    const desktop = matchMedia('(min-width:1024px)'),
-      reduced = matchMedia('(prefers-reduced-motion: reduce)')
-    const animations = []
-    const stop = () => animations.forEach((a) => a.cancel())
-    if (previous && previous.mode !== mode && performance.now() - previous.time < 200 && !reduced.matches) {
-      const sign = mode === 'register' ? 1 : -1
-      const duration = milliseconds(getComputedStyle(container).getPropertyValue('--auth-enter')) || 310
-      const move = (el, dx, opacity, delay = 0) => {
-        animations.push(
-          el.animate(
-            [
-              { transform: 'translate3d(' + dx + 'px,0,0)', opacity },
-              { transform: 'none', opacity: 1 },
-            ],
-            {
-              duration: duration - Math.min(duration, delay),
-              delay: Math.min(duration, delay),
-              fill: 'backwards',
-              easing: 'cubic-bezier(.22,.78,.22,1)',
-            },
-          ),
-        )
-      }
-      if (desktop.matches && previous.desktop && art) {
-        const artOffset = previous.art - art.getBoundingClientRect().left
-        const formOffset = previous.form - form.getBoundingClientRect().left
-        move(art, artOffset, 1)
-        move(form, formOffset, 0.6)
-        if (art.firstElementChild) move(art.firstElementChild, -sign * 12, 0.72, 35)
-      } else move(form, sign * 26, 0.7)
-      if (document.activeElement === document.body)
-        form.querySelector('input:not([disabled])')?.focus({ preventScroll: true })
-    }
-    window.addEventListener('resize', stop)
-    reduced.addEventListener('change', stop)
-    return () => {
-      panels.current = {
-        mode,
-        time: performance.now(),
-        desktop: desktop.matches,
-        art: art?.getBoundingClientRect().left,
-        form: form.getBoundingClientRect().left,
-      }
-      stop()
-      window.removeEventListener('resize', stop)
-      reduced.removeEventListener('change', stop)
-    }
-  }, [mode, panels])
-  return node
+// Keep the outgoing route inert until it fades, then remount the keyed form.
+export default function AuthRoute({ mode }) {
+  if (mode !== 'login' && mode !== 'register') return <LoginPage key={mode} mode={mode} />
+  return <AuthTransition mode={mode} />
 }
-export default function LoginPage({ mode, panels }) {
-  const panelRef = usePanelMotion(mode, panels)
+
+function AuthTransition({ mode }) {
+  const [shown, setShown] = useState(mode)
+  const stage = useRef(null)
+  const opacity = useRef(1)
+
+  useEffect(() => {
+    if (!matchMedia('(min-width: 1024px)').matches) return
+    // Warm the other illustration without mounting a second form.
+    for (const name of ['lan', 'forest', 'minh', 'member', 'member2']) {
+      const image = new Image()
+      image.src = '/auth/' + name + '.webp'
+      image.decode().catch(() => {})
+    }
+  }, [])
+
+  useLayoutEffect(() => {
+    const page = stage.current.firstElementChild
+    const leaving = shown !== mode
+    if (!leaving && opacity.current === 1) return
+
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+    const finish = () => {
+      opacity.current = leaving ? 0 : 1
+      if (leaving) setShown(mode)
+    }
+    if (!leaving && document.activeElement === document.body)
+      page.querySelector('input:not([disabled])')?.focus({ preventScroll: true })
+
+    if (reduce.matches || !page.animate) {
+      finish()
+      return
+    }
+    const token = leaving ? '--auth-exit' : '--auth-enter'
+    const duration = milliseconds(getComputedStyle(page).getPropertyValue(token))
+    const fade = page.animate(
+      [{ opacity: opacity.current }, { opacity: leaving ? 0 : 1 }],
+      {
+        duration,
+        easing: leaving ? 'cubic-bezier(.4,0,1,1)' : 'cubic-bezier(0,0,.25,1)',
+        fill: 'both',
+      },
+    )
+    // Give a freshly mounted logo one paint to resolve before revealing the form.
+    if (leaving || ![...page.querySelectorAll('img')].some((img) => !img.complete && img.offsetWidth)) {
+      fade.startTime = document.timeline.currentTime
+    }
+    fade.onfinish = () => {
+      finish()
+      if (!leaving) fade.cancel()
+    }
+    const skip = () => {
+      if (fade.playState !== 'idle') fade.finish()
+    }
+    reduce.addEventListener('change', skip)
+    return () => {
+      reduce.removeEventListener('change', skip)
+      // A history reversal can interrupt either half of the fade.
+      opacity.current = Number(getComputedStyle(page).opacity)
+      fade.onfinish = null
+      fade.cancel()
+    }
+  }, [mode, shown])
+
+  return (
+    <div className="auth-transition" ref={stage} inert={mode !== shown}>
+      <LoginPage key={shown} mode={shown} />
+    </div>
+  )
+}
+
+function LoginPage({ mode }) {
   const { t, lang, setLang, setUser, notify } = useApp(),
     navigate = useNavigate(),
     { state } = useLocation()
@@ -198,7 +211,7 @@ export default function LoginPage({ mode, panels }) {
     />
   )
   return (
-    <main ref={panelRef} className={signup ? 'entry entry-signup' : 'entry'}>
+    <main className={signup ? 'entry entry-signup' : 'entry'}>
       <AuthVisual signup={signup} />
       <form onSubmit={submit}>
         <Brand />
