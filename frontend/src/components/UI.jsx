@@ -1,3 +1,4 @@
+import { panelPlacement } from '../lib/presentation'
 import { copy } from '../lib/copy'
 import { useRef, useState, useLayoutEffect, useId } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -146,20 +147,20 @@ export function Menu({ label, trigger, children, styleName = '', combo = false, 
       const rect = (leading ? anchor.parentElement : anchor).getBoundingClientRect()
       const top = leading ? document.querySelector('header')?.getBoundingClientRect().bottom || 0 : 0
       const bottom = innerHeight - (leading ? document.querySelector('footer')?.offsetHeight || 0 : 0)
-      const above = rect.top - top - 14,
-        below = bottom - rect.bottom - 14
       if (leading && (rect.bottom < top || rect.top > bottom)) {
         set(false)
         return
       }
-      const up = leading
-        ? above >= box.scrollHeight + 2 || (above > below && below < box.scrollHeight)
-        : below < box.scrollHeight && above > below
-      const width = box.offsetWidth
-      const left = combo ? rect.left : leading ? rect.left + (rect.width - width) / 2 : rect.right - width
-      box.style.maxHeight = Math.max(0, up ? above : below) + 'px'
-      box.style.left = Math.max(8, Math.min(innerWidth - width - 8, left)) + 'px'
-      box.style.top = Math.max(top + 8, up ? rect.top - 6 - box.offsetHeight : rect.bottom + 6) + 'px'
+      const size = { width: box.offsetWidth, height: box.scrollHeight + 2 }
+      const pos = panelPlacement(
+        rect,
+        { top, bottom, width: innerWidth },
+        size,
+        leading ? 'reaction' : combo ? 'start' : 'end',
+      )
+      box.style.maxHeight = pos.maxHeight + 'px'
+      box.style.left = pos.left + 'px'
+      box.style.top = pos.top + 'px'
     }
     const outside = (e) => {
       if (!box.contains(e.target) && !anchor.contains(e.target)) set(false)
@@ -173,17 +174,23 @@ export function Menu({ label, trigger, children, styleName = '', combo = false, 
     document.addEventListener('keydown', escape)
     place()
     if (!combo && !hover.current) box.querySelector('button,a')?.focus({ preventScroll: true })
-    const observer = new ResizeObserver(place)
+    let frame
+    const schedule = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(place)
+    }
+    const observer = new ResizeObserver(schedule)
     observer.observe(box)
     document.addEventListener('pointerdown', outside)
     window.addEventListener('resize', place)
-    window.addEventListener('scroll', place, true)
+    window.addEventListener('scroll', schedule, true)
     return () => {
       document.removeEventListener('keydown', escape)
+      cancelAnimationFrame(frame)
       observer.disconnect()
       document.removeEventListener('pointerdown', outside)
       window.removeEventListener('resize', place)
-      window.removeEventListener('scroll', place, true)
+      window.removeEventListener('scroll', schedule, true)
     }
   }, [open, combo, anchorId, leading])
   const attrs = {
@@ -227,14 +234,19 @@ export function Menu({ label, trigger, children, styleName = '', combo = false, 
           if (back) back()
           else close()
         }
-        if (['ArrowDown', 'ArrowUp'].includes(e.key)) {
+        if (
+          ['ArrowDown', 'ArrowUp'].includes(e.key) ||
+          (leading && ['ArrowRight', 'ArrowLeft'].includes(e.key))
+        ) {
           e.preventDefault()
           hover.current = false
           stop()
           if (!open) return set(true)
-          let nodes = [...panel.current.querySelectorAll('a,button')]
+          let nodes = [...panel.current.querySelectorAll('a,button:not(:disabled)')]
           nodes[
-            (nodes.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1) + nodes.length) %
+            (nodes.indexOf(document.activeElement) +
+              (['ArrowDown', 'ArrowRight'].includes(e.key) ? 1 : -1) +
+              nodes.length) %
               nodes.length
           ]?.focus()
         }

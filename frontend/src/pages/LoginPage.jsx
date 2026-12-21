@@ -1,3 +1,4 @@
+import { milliseconds } from '../lib/presentation'
 import Identities from './Identities'
 import AuthVisual from './AuthVisual'
 import BirthDate from './BirthDate'
@@ -11,20 +12,23 @@ import { register, validPassword, passwordHint } from '../lib/forms'
 import api from '../lib/api'
 // Only the incoming form is mounted. Keep geometry, never a clone of a credential field.
 function usePanelMotion(mode, panels) {
-  const node = useRef(null)
+  const node = useRef(null),
+    origin = useRef()
   useLayoutEffect(() => {
     if (!panels || !['login', 'register'].includes(mode)) return
     const container = node.current,
       art = container.querySelector('.entry-art'),
       form = container.querySelector('form')
-    const previous = panels.current
+    // StrictMode replays layout effects on the same mount. Retain the outgoing panel geometry.
+    if (origin.current === undefined) origin.current = panels.current
+    const previous = origin.current
     const desktop = matchMedia('(min-width:1024px)'),
       reduced = matchMedia('(prefers-reduced-motion: reduce)')
     const animations = []
     const stop = () => animations.forEach((a) => a.cancel())
     if (previous && previous.mode !== mode && performance.now() - previous.time < 200 && !reduced.matches) {
       const sign = mode === 'register' ? 1 : -1
-      const duration = parseFloat(getComputedStyle(container).getPropertyValue('--auth-enter')) || 310
+      const duration = milliseconds(getComputedStyle(container).getPropertyValue('--auth-enter')) || 310
       const move = (el, dx, opacity, delay = 0) => {
         animations.push(
           el.animate(
@@ -32,7 +36,12 @@ function usePanelMotion(mode, panels) {
               { transform: 'translate3d(' + dx + 'px,0,0)', opacity },
               { transform: 'none', opacity: 1 },
             ],
-            { duration: duration - delay, delay, fill: 'backwards', easing: 'cubic-bezier(.22,.78,.22,1)' },
+            {
+              duration: duration - Math.min(duration, delay),
+              delay: Math.min(duration, delay),
+              fill: 'backwards',
+              easing: 'cubic-bezier(.22,.78,.22,1)',
+            },
           ),
         )
       }

@@ -60,6 +60,7 @@ export default function Network() {
 function Browse({ section, id }) {
   const { t } = useApp(),
     [term, set] = useState(''),
+    [joined, filter] = useState(false),
     [period, choose] = useState('24h')
   const path = id
     ? 'topics/' + id + '/posts'
@@ -98,48 +99,69 @@ function Browse({ section, id }) {
         </div>
       )}
       {['events', 'communities'].includes(section) && <Editor group={section === 'communities'} />}
+      {section === 'communities' && (
+        <div className="row tabs">
+          <button aria-pressed={!joined} onClick={() => filter(false)}>
+            {t('Tất cả|All')}
+          </button>
+          <button aria-pressed={joined} onClick={() => filter(true)}>
+            {t('Đã tham gia|Joined')}
+          </button>
+        </div>
+      )}
+      {joined && q.items.length > 0 && !q.items.some((x) => x.members?.[0]?.state === 'ACTIVE') && (
+        <p>{t('Chưa có nhóm đã tham gia trong danh sách đã tải.|No joined groups among loaded results.')}</p>
+      )}
       {!q.error &&
-        q.items.map((x) =>
-          id || section === 'explore' ? (
-            <FeedPost key={x.id} post={x} />
-          ) : (
-            <article className="card pad" key={x.id}>
-              {section === 'suggestions' ? (
-                <>
-                  <Person user={x} />
-                  <div className="row wrap">
-                    <button
-                      disabled={act.isPending}
-                      className="primary"
-                      onClick={() => act.mutate([x.id, true])}
-                    >
-                      {t('Kết bạn|Add friend')}
-                    </button>
-                    <button disabled={act.isPending} onClick={() => act.mutate([x.id, false])}>
-                      {t('Bỏ qua|Dismiss')}
-                    </button>
-                  </div>
-                </>
-              ) : ['topics', 'trends'].includes(section) ? (
-                <Link to={'/discover/topics/' + x.id}>
-                  <b>#{x.name}</b>
-                  {x.posts && (
-                    <small>
-                      {' '}
-                      · {x.posts} {t('bài viết|posts')} · {x.authors} {t('tác giả|authors')}
-                    </small>
-                  )}
-                </Link>
-              ) : (
-                <Link className="discovery-item" to={'/discover/' + section + '/' + x.id}>
-                  {section === 'events' ? <CalendarDays /> : <UsersRound />}
-                  <h2>{x.name}</h2>
-                  <Description x={x} />
-                </Link>
-              )}
-            </article>
-          ),
-        )}
+        q.items
+          .filter((x) => !joined || x.members?.[0]?.state === 'ACTIVE')
+          .map((x) =>
+            id || section === 'explore' ? (
+              <FeedPost key={x.id} post={x} />
+            ) : (
+              <article className="card pad" key={x.id}>
+                {section === 'suggestions' ? (
+                  <>
+                    <Person user={x} />
+                    <div className="row wrap">
+                      <button
+                        disabled={act.isPending}
+                        className="primary"
+                        onClick={() => act.mutate([x.id, true])}
+                      >
+                        {t('Kết bạn|Add friend')}
+                      </button>
+                      <button disabled={act.isPending} onClick={() => act.mutate([x.id, false])}>
+                        {t('Bỏ qua|Dismiss')}
+                      </button>
+                    </div>
+                  </>
+                ) : ['topics', 'trends'].includes(section) ? (
+                  <Link to={'/discover/topics/' + x.id}>
+                    <b>#{x.name}</b>
+                    {x.posts && (
+                      <small>
+                        {' '}
+                        · {x.posts} {t('bài viết|posts')} · {x.authors} {t('tác giả|authors')}
+                      </small>
+                    )}
+                  </Link>
+                ) : (
+                  <Link className="discovery-item" to={'/discover/' + section + '/' + x.id}>
+                    {section === 'events' ? <CalendarDays /> : <UsersRound />}
+                    <h2>{x.name}</h2>
+                    <Description x={x} />
+                    {x.members?.[0] && (
+                      <small>
+                        {t(labels[x.members[0].state === 'PENDING' ? 'PENDING' : x.members[0].role])}
+                      </small>
+                    )}
+                    {x.cancelled && <strong>{t('Đã hủy|Cancelled')}</strong>}
+                  </Link>
+                )}
+              </article>
+            ),
+          )}
       <Status q={q} />
     </>
   )

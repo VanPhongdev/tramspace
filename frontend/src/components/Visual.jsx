@@ -21,15 +21,16 @@ export function Player({ id, auto = false, next }) {
       if (document.hidden) video.pause()
     }
     const observer = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) video.pause()
+      if (!entry.isIntersecting && !video.paused) video.pause()
     })
     observer.observe(video)
     document.addEventListener('visibilitychange', pause)
     return () => {
       observer.disconnect()
       document.removeEventListener('visibilitychange', pause)
-      video.pause()
+      // StrictMode replays effects while the element is still attached.
       if (!video.isConnected) {
+        video.pause()
         video.removeAttribute('src')
         video.load()
       }
@@ -201,7 +202,7 @@ function StoryCard({ item, seen, open }) {
       onClick={open}
       aria-label={item.owner.displayName + (seen ? t(' · Đã xem| · Viewed') : '')}
     >
-      {item.assetId && !broken ? (
+      {item.assetId != null && !broken ? (
         <img
           loading="lazy"
           alt=""
@@ -210,8 +211,10 @@ function StoryCard({ item, seen, open }) {
           src={src('assets', item.assetId)}
           onError={() => fail(true)}
         />
-      ) : (
+      ) : item.clipId ? (
         <Play />
+      ) : (
+        <span>{t('Ảnh không khả dụng|Image unavailable')}</span>
       )}
       <Avatar user={item.owner} />
       <span>{item.owner.displayName}</span>
@@ -219,11 +222,11 @@ function StoryCard({ item, seen, open }) {
   )
 }
 export function Stories() {
-  const { t } = useApp(),
-    { user } = useApp(),
+  const { t, user } = useApp(),
     client = useQueryClient(),
     tray = useRef(null),
     q = useList('stories'),
+    [position, move] = useState(0),
     [current, set] = useState(null),
     [writing, write] = useState(false)
   const currentIndex = q.items.findIndex((x) => x.id === current)
@@ -240,7 +243,14 @@ export function Stories() {
   }
   return (
     <div className="stories">
-      <div className="tray" ref={tray}>
+      <div
+        className="tray"
+        ref={tray}
+        onScroll={(e) => {
+          const el = e.currentTarget
+          move(el.scrollLeft < 2 ? 0 : el.scrollWidth - el.scrollLeft - el.clientWidth < 2 ? 2 : 1)
+        }}
+      >
         <button className="story-create" onClick={() => write(true)}>
           <Avatar user={user} />
           <Plus />
@@ -263,10 +273,10 @@ export function Stories() {
       </div>
       {q.items.length >= 4 && (
         <>
-          <Icon label="Tin trước|Previous stories" onClick={() => scroll(-1)}>
+          <Icon disabled={position === 0} label="Tin trước|Previous stories" onClick={() => scroll(-1)}>
             <ChevronLeft />
           </Icon>
-          <Icon label="Tin tiếp|Next stories" onClick={() => scroll(1)}>
+          <Icon disabled={position === 2} label="Tin tiếp|Next stories" onClick={() => scroll(1)}>
             <ChevronRight />
           </Icon>
         </>

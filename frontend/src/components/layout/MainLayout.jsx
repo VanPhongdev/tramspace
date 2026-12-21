@@ -1,5 +1,5 @@
 import { copy } from '../../lib/copy'
-import { useState, useLayoutEffect, useRef } from 'react'
+import { useSyncExternalStore, useState, useLayoutEffect, useRef } from 'react'
 import { Outlet, Link, useLocation } from 'react-router-dom'
 import {
   House,
@@ -23,11 +23,10 @@ import {
   Plus,
   UserRound,
 } from 'lucide-react'
-import { useQuery } from '@tanstack/react-query'
 import { Brand, Menu, Person, Avatar, Confirm, Icon } from '../UI'
-import { useApp, useGuard, request } from '../../lib/state'
+import { useApp, useGuard, useList } from '../../lib/state'
 import CreatePost from '../home/CreatePost'
-import { Lookup, BellMenu } from '../../pages/Social'
+import { Lookup, BellMenu, ConnectionRows } from '../../pages/Social'
 function Account() {
   const { user, t, theme, setTheme, lang, setLang, logout } = useApp(),
     [sub, set] = useState(''),
@@ -124,23 +123,36 @@ function Account() {
     </>
   )
 }
+const wide = matchMedia('(min-width:1111px)')
+function observeWidth(update) {
+  wide.addEventListener('change', update)
+  return () => wide.removeEventListener('change', update)
+}
 function Contacts() {
   const { user, t } = useApp(),
-    q = useQuery({
-      queryKey: ['contacts'],
-      queryFn: ({ signal }) => request('users/' + user.id + '/friends', 'GET', null, { signal }),
-    })
+    q = useList('users/' + user.id + '/friends'),
+    requests = useList('me/friend-requests?direction=incoming')
   return (
     <aside>
-      {q.data?.length && !q.error ? (
+      {requests.items.length && !requests.error ? (
         <>
-          <Link to="/discover/suggestions">
-            <UsersRound />
-            {t('Gợi ý kết bạn|Suggestions')}
-          </Link>
-          <hr />
+          <div className="row between">
+            <h2>{t('Lời mời kết bạn|Requests')}</h2>
+            <Link to="/connections">{t('Xem tất cả|View all')}</Link>
+          </div>
+          <ConnectionRows tab="incoming" items={requests.items.slice(0, 1)} />
+        </>
+      ) : (
+        <Link to="/discover/suggestions">
+          <UsersRound />
+          {t('Gợi ý kết bạn|Suggestions')}
+        </Link>
+      )}
+      <hr />
+      {q.items.length && !q.error ? (
+        <>
           <h2>{t('Người liên hệ|Contacts')}</h2>
-          {q.data.slice(0, 6).map((x) => (
+          {q.items.slice(0, 6).map((x) => (
             <Person key={x.id} user={x} />
           ))}
         </>
@@ -168,6 +180,7 @@ export default function MainLayout() {
     [search, show] = useState(false),
     [draft, keep] = useState({}),
     [hasDraft, mark] = useState(false)
+  const showContacts = useSyncExternalStore(observeWidth, () => wide.matches)
   useGuard(hasDraft)
   const content = useRef(null)
   useLayoutEffect(() => {
@@ -265,7 +278,7 @@ export default function MainLayout() {
         <main ref={content}>
           <Outlet context={{ compose: () => write(true), hasDraft }} />
         </main>
-        {pathname === '/' && <Contacts />}
+        {pathname === '/' && showContacts && <Contacts />}
       </div>
       <footer>
         <nav aria-label={t(copy.mobileNavigation)}>{links([...primary, chat])}</nav>

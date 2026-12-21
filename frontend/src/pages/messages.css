@@ -196,6 +196,6 @@
     font-size: 16px;
   }
   .layout.chat-layout:has(textarea:focus) .mailbox {
-    height: calc(100dvh - var(--bar) - 22px);
+    height: calc(var(--chat-height, 100dvh) - var(--bar) - 22px);
   }
 }

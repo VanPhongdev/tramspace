@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { copy } from '../lib/copy'
 import { Link, useLocation, useParams, useSearchParams, useOutletContext } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ImagePlus, SlidersHorizontal, Check } from 'lucide-react'
+import { Compass, ImagePlus, SlidersHorizontal, Check } from 'lucide-react'
 import { request, useAction, useApp, useList } from '../lib/state'
 import { Avatar, Confirm, Menu, Title, Status } from '../components/UI'
 import FeedPost from '../components/home/FeedPost'
@@ -31,7 +31,22 @@ export function Posts({ path, filter }) {
         <FeedPost post={post} key={post.id} />
       ))}
       {q.items.length > 0 && !items.length && <p>{t(copy.noMatchesInLoadedPosts)}</p>}
-      <Status q={q} />
+      {path === 'feed' && !q.error && !q.isFetching && !q.isPending && !q.items.length ? (
+        <section className="card first-feed">
+          <Compass />
+          <h2>{t('Bảng tin của bạn đang trống|Your feed is empty')}</h2>
+          <p>
+            {t(
+              'Chia sẻ khoảnh khắc đầu tiên hoặc tìm những người bạn muốn theo dõi.|Share your first moment or find people to follow.',
+            )}
+          </p>
+          <Link className="soft" to="/discover/suggestions">
+            {t('Gợi ý kết bạn|Find people')}
+          </Link>
+        </section>
+      ) : (
+        <Status q={q} />
+      )}
     </>
   )
 }

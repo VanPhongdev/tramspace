@@ -174,9 +174,6 @@ export function Connections() {
         ? 'users/' + user.id + '/friends'
         : 'me/' + (keys.indexOf(tab) < 2 ? 'friend-requests' : 'follows') + '?direction=' + tab,
     )
-  const act = useAction(([id, action]) =>
-    request('friend-requests/' + id + action, action ? 'PUT' : 'DELETE'),
-  )
   return (
     <section className="card pad">
       <div className="row between wrap">
@@ -186,7 +183,21 @@ export function Connections() {
         </Link>
       </div>
       <Tabs keys={keys} value={tab} change={(tab) => set({ tab })} />
-      {q.items.map((x) => (
+      <ConnectionRows tab={tab} items={q.items} />
+      <Status q={q} />
+    </section>
+  )
+}
+export function ConnectionRows({ tab, items }) {
+  const { t } = useApp()
+  const act = useAction(([id, action]) =>
+    request('friend-requests/' + id + action, action ? 'PUT' : 'DELETE'),
+  )
+
+  return (
+    <>
+      {' '}
+      {items.map((x) => (
         <div className="social-line row wrap between" key={x.id}>
           <Person user={x.actor || x}>
             {x.source && t(x.source === 'EXPLICIT' ? 'Chủ động theo dõi|Direct follow' : 'Bạn bè|Friends')}
@@ -213,9 +224,8 @@ export function Connections() {
           )}
         </div>
       ))}
-      <Status q={q} />
       <Failure error={act.error} />
-    </section>
+    </>
   )
 }
 export function MoreSettings() {

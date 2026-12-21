@@ -1,5 +1,6 @@
+import { sameGroup } from '../lib/presentation'
 import { useEffect, useLayoutEffect, useState, useRef } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Paperclip, X, ArrowLeft, MessageCircle, Send } from 'lucide-react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
 import { useApp, useList, useAction, request } from '../lib/state'
@@ -11,7 +12,7 @@ function Preview({ id }) {
   // Only project existing pages. Never fetch every thread to render the inbox.
   const { data, error } = useQuery({
     queryKey: ['list', 'conversations/' + id + '/messages'],
-    enabled: false,
+    queryFn: skipToken,
     select: (cache) => cache.pages[0]?.data[0],
   })
   if (!data || error) return null
@@ -142,9 +143,36 @@ function Chat({ id, active, presence }) {
     key = useRef(crypto.randomUUID()),
     path = 'conversations/' + id,
     q = useList(path + '/messages')
+  const [offline, setOffline] = useState(!navigator.onLine)
+  useEffect(() => {
+    const update = () => setOffline(!navigator.onLine)
+    window.addEventListener('online', update)
+    window.addEventListener('offline', update)
+    return () => {
+      window.removeEventListener('online', update)
+      window.removeEventListener('offline', update)
+    }
+  }, [])
   const timeline = useRef(null),
     follow = useRef(true),
     anchor = useRef(null)
+  useLayoutEffect(() => {
+    const box = timeline.current
+    const container = box.closest('.mailbox')
+    const viewport = window.visualViewport
+    function resize() {
+      if (viewport && matchMedia('(max-width:700px)').matches) {
+        container.style.setProperty('--chat-height', viewport.height + 'px')
+      } else container.style.removeProperty('--chat-height')
+      if (follow.current) box.scrollTop = box.scrollHeight
+    }
+    resize()
+    viewport?.addEventListener('resize', resize)
+    return () => {
+      viewport?.removeEventListener('resize', resize)
+      container.style.removeProperty('--chat-height')
+    }
+  }, [])
   const rows = q.error ? [] : [...q.items].reverse()
   useLayoutEffect(() => {
     const box = timeline.current
@@ -159,6 +187,7 @@ function Chat({ id, active, presence }) {
   function remember() {
     const box = timeline.current
     follow.current = box.scrollHeight - box.scrollTop - box.clientHeight < 56
+    if (follow.current) return
     const top = box.getBoundingClientRect().top
     const row = Array.from(box.querySelectorAll('[data-seq]')).find(
       (r) => r.getBoundingClientRect().bottom > top,
@@ -212,11 +241,7 @@ function Chat({ id, active, presence }) {
             after = rows[i + 1],
             date = new Date(x.createdAt),
             day = date.toLocaleDateString(lang)
-          const grouped = (y) =>
-            y &&
-            y.senderId === x.senderId &&
-            Math.abs(new Date(y.createdAt) - date) < 300000 &&
-            new Date(y.createdAt).toLocaleDateString(lang) === day
+          const grouped = (y) => sameGroup(x, y)
           const mine = x.senderId === user.id
           return (
             <div key={x.id} data-seq={x.seq}>
@@ -255,6 +280,11 @@ function Chat({ id, active, presence }) {
         />
       )}
       <div className="chat-compose">
+        {offline && (
+          <small className="full" role="status">
+            {t('Thiết bị đang ngoại tuyến|Your device is offline')}
+          </small>
+        )}
         <button
           title={t('Đính kèm bài viết|Attach post')}
           aria-label={

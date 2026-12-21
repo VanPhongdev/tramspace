@@ -31,7 +31,9 @@ function Reaction({ item, comment = false }) {
   const { t, notify } = useApp(),
     client = useQueryClient(),
     path = (comment ? 'comments/' : 'posts/') + item.id + '/reaction'
+  const mutationKey = ['reaction', path]
   const mutation = useMutation({
+    mutationKey,
     mutationFn: (kind) => request(path, kind ? 'PUT' : 'DELETE', kind ? { type: kind } : undefined),
     onMutate: async (kind) => {
       await client.cancelQueries({ queryKey: ['list'] })
@@ -52,6 +54,10 @@ function Reaction({ item, comment = false }) {
     },
     onSettled: () => client.invalidateQueries(),
   })
+  function choose(kind) {
+    // Two controls (or two mounted projections) can fire before React paints disabled.
+    if (!client.isMutating({ mutationKey, exact: true })) mutation.mutate(kind)
+  }
   const [label, Symbol] = reactions[item.reaction || 'LIKE']
   return (
     <Menu
@@ -60,7 +66,7 @@ function Reaction({ item, comment = false }) {
         <button
           disabled={mutation.isPending}
           aria-pressed={item.liked}
-          onClick={() => mutation.mutate(item.liked ? null : 'LIKE')}
+          onClick={() => choose(item.liked ? null : 'LIKE')}
         >
           <Symbol />
           {t(label)}
@@ -78,7 +84,7 @@ function Reaction({ item, comment = false }) {
             key={key}
             onClick={() => {
               close()
-              mutation.mutate(key)
+              choose(key)
             }}
           >
             <I />
@@ -122,10 +128,12 @@ function Media({ post }) {
   const { t } = useApp(),
     [index, show] = useState(null),
     [failed, fail] = useState(false),
+    [loaded, ready] = useState(null),
     touch = useRef(null),
     photos = post.images
   useEffect(() => {
     if (index === null) return
+    document.querySelectorAll('video').forEach((video) => video.pause())
     const move = (e) => {
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         fail(false)
@@ -155,6 +163,7 @@ function Media({ post }) {
           variant="viewer"
           title={t(copy.photo) + ' ' + (index + 1) + ' / ' + photos.length}
           close={() => {
+            ready(null)
             show(null)
             fail(false)
           }}
@@ -169,11 +178,17 @@ function Media({ post }) {
                 step(a.clientX > b.clientX ? 1 : -1)
             }}
           >
+            {!failed && loaded !== photos[index] && (
+              <span className="media-loading" role="status">
+                {t(copy.loading)}
+              </span>
+            )}
             {failed ? (
               <button onClick={() => fail(false)}>{t(copy.imageUnavailableRetry)}</button>
             ) : (
               <img
                 crossOrigin={photos[index]?.includes('/api/v1/assets/') ? 'use-credentials' : undefined}
+                onLoad={() => ready(photos[index])}
                 key={photos[index]}
                 src={photos[index]}
                 alt={t(copy.postImage) + ' ' + (index + 1)}
@@ -463,11 +478,6 @@ export default function FeedPost({ post, detail = false }) {
             <Heart />
             {post.likeCount.toLocaleString(lang)} {t(copy.reactions)}
           </button>
-          {post.shareCount > 0 && (
-            <small>
-              {post.shareCount.toLocaleString(lang)} {t('lượt chia sẻ|shares')}
-            </small>
-          )}
           <Link to={'/posts/' + post.id}>
             {post.commentCount.toLocaleString(lang)} {t(copy.comments)}
           </Link>
