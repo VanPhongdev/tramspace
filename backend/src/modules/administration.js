@@ -88,7 +88,7 @@ export async function administration(tx, { viewer: u, n, id, data: d, query: q, 
     return rows
   }
   const me = await tx.user.findUniqueOrThrow({ where: { id: u }, select: { password: true } })
-  if (!(await bcrypt.compare(d.currentPassword, me.password))) throw deny()
+  if (!me.password || !(await bcrypt.compare(d.currentPassword, me.password))) throw deny()
   if (n === 136 || n === 137) return decideGrant(tx, u, n, id, d)
   if (n === 117) {
     if (

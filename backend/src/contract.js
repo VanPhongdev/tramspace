@@ -178,6 +178,7 @@ export function body(n, legacy) {
       }),
       112: schema({
         intent: z.enum(['login', 'link']),
+        acceptTermsAndAge: z.literal(true).optional(),
         currentPassword: z.string().min(1).max(128).optional(),
       }),
       114: schema({ currentPassword: z.string().min(1).max(128) }),
@@ -573,7 +574,7 @@ for (const [n, method, path, dto] of routes) {
       94: 'Ordered topic IDs retained for 15 minutes. Eligibility and aggregate counts are live. Restart on expired snapshot (409).',
       95: 'Eligible candidates only. Display name, handle and avatar may be null.',
       97: 'Refresh resources under current policy on reset. Otherwise consume changes through the last returned seq before requesting more.',
-      112: 'Navigate to url. Linking requires Bearer and current password. Use browser preSession from csrf.',
+      112: 'Navigate to url. Google login with acceptTermsAndAge permits first-time registration. Linking requires Bearer and current password. Use browser preSession from csrf.',
       113: 'Single-use provider state and oauthBrowser cookie. Redirects to configured client.',
       115: 'USER_ADMIN. Account projection, no email or credentials.',
       116: 'USER_ADMIN. Single account projection.',

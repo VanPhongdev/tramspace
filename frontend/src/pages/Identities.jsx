@@ -16,7 +16,11 @@ export default function Identities({ linked }) {
   const change = useAction(
     async ({ name, currentPassword }) => {
       if (linked?.includes(name)) return request('me/identities/' + name, 'DELETE', { currentPassword })
-      const response = await api.oauth(name, { intent: linked ? 'link' : 'login', currentPassword })
+      const response = await api.oauth(name, {
+        intent: linked ? 'link' : 'login',
+        currentPassword,
+        acceptTermsAndAge: !linked && name === 'google' ? true : undefined,
+      })
       if (!linked) localStorage.removeItem('tramspace_logout')
       window.location.assign(response.data.data.url)
     },
@@ -30,7 +34,9 @@ export default function Identities({ linked }) {
       {!linked && new URLSearchParams(location.search).has('oauth') && (
         <p role="alert">
           {t(
-            'Không thể đăng nhập. Hãy đăng nhập bằng mật khẩu rồi liên kết trong Cài đặt.|Sign in with your password first and link your account in Settings.',
+            new URLSearchParams(location.search).get('oauth') === 'link'
+              ? 'Email đã có tài khoản. Hãy đăng nhập bằng mật khẩu rồi chọn Liên kết Google trong Cài đặt.|This email already has an account. Sign in with your password, then link Google in Settings.'
+              : 'Không thể đăng nhập. Hãy thử lại hoặc dùng phương thức khác.|Unable to sign in. Try again or use another sign-in method.',
           )}
         </p>
       )}
@@ -60,6 +66,13 @@ export default function Identities({ linked }) {
           )}
         </button>
       ))}
+      {!linked && options.includes('google') && (
+        <small>
+          {t(
+            'Khi tiếp tục với Google, bạn xác nhận đã đủ 13 tuổi và đồng ý với điều khoản TramSpace.|By continuing with Google, you confirm you are at least 13 and agree to the TramSpace terms.',
+          )}
+        </small>
+      )}
       {provider && (
         <Dialog
           title={remove ? 'Hủy liên kết|Unlink' : 'Liên kết tài khoản|Link account'}

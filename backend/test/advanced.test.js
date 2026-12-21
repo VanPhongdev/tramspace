@@ -338,6 +338,13 @@ test('AC22 AC23 AC28 one pair, two sockets, replay and revocation', async () => 
 
 test('AC31 mocked providers, one time state and explicit identity binding', async () => {
   const { vi } = await import('vitest')
+  const verifier = await import('../src/modules/auth/google.js')
+  const { generateKeyPair, SignJWT } = await import('jose')
+  const { publicKey, privateKey } = await generateKeyPair('RS256')
+  const verify = verifier.verifyGoogle
+  vi.spyOn(verifier, 'verifyGoogle').mockImplementation((token, aud, nonce) =>
+    verify(token, aud, nonce, publicKey),
+  )
   vi.stubEnv('API_PUBLIC_URL', 'http://localhost:3000')
   try {
     for (const provider of ['google', 'github']) {
@@ -345,9 +352,22 @@ test('AC31 mocked providers, one time state and explicit identity binding', asyn
         vi.stubEnv(provider.toUpperCase() + suffix, randomUUID())
       const url = '/auth/oauth/' + provider
       const subject = String(Date.now())
+      let nonce
       vi.stubGlobal('fetch', async (url, options) =>
         Response.json(
-          options.method ? { access_token: randomUUID() } : { sub: subject, id: Number(subject) },
+          options.method
+            ? {
+                access_token: randomUUID(),
+                id_token: await new SignJWT({ nonce, email: run + '0@example.invalid', email_verified: true })
+                  .setProtectedHeader({ alg: 'RS256' })
+                  .setIssuer('https://accounts.google.com')
+                  .setSubject(subject)
+                  .setAudience(process.env.GOOGLE_CLIENT_ID)
+                  .setIssuedAt()
+                  .setExpirationTime('2m')
+                  .sign(privateKey),
+              }
+            : { sub: subject, id: Number(subject) },
         ),
       )
       async function runFlow(intent) {
@@ -362,6 +382,7 @@ test('AC31 mocked providers, one time state and explicit identity binding', asyn
           .expect(200)
         const params = new URL(matches(112, data(start)).url).searchParams
         expect(params.get('code_challenge_method')).toBe('S256')
+        nonce = params.get('nonce')
         const callback = () =>
           api
             .get(base + url + '/callback')
@@ -374,12 +395,15 @@ test('AC31 mocked providers, one time state and explicit identity binding', asyn
         await callback().expect(401)
         return res.headers.location
       }
-      expect(await runFlow('login')).toBe(origin + '/login?oauth=failed')
+      expect(await runFlow('login')).toBe(
+        origin + (provider === 'google' ? '/login?oauth=link' : '/login?oauth=failed'),
+      )
       expect(await runFlow('link')).toBe(origin + '/settings')
       expect(await runFlow('login')).toBe(origin + '/')
       await send(r2, 'delete', '/me/identities/' + provider, { currentPassword }).expect(200)
     }
   } finally {
+    vi.restoreAllMocks()
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
   }

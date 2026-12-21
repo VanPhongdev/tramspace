@@ -58,7 +58,7 @@ model User {
   assets               Asset[]
   id                   String             @id @default(uuid()) @db.Uuid
   email                String             @unique @db.VarChar(255)
-  password             String
+  password             String?
   displayName          String?            @map("display_name") @db.VarChar(100)
   avatarUrl            String?            @map("avatar_url")
   coverUrl             String?            @map("cover_url")

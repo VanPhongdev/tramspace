@@ -126,13 +126,36 @@ function grant(res, s, token) {
 export async function login(req, res, { email, password, remember = false }) {
   checkOrigin(req)
   const row = await db.user.findFirst({ where: lookup(email) })
-  if (!row || !(await bcrypt.compare(password, row.password))) throw denied()
+  if (!row?.password || !(await bcrypt.compare(password, row.password))) throw denied()
   const result = await db.$transaction(async (tx) => {
     const u = await lock(tx, row.id)
     if (u.status !== 'ACTIVE' || !u.isEmailVerified || u.password !== row.password) throw denied()
     return createSession(tx, u, req, remember)
   })
   return { ...grant(res, result.s, result.token), user: result.user }
+}
+export async function registerGoogle(req, res, { email, subject, verified, name }) {
+  const result = await db.$transaction(
+    async (tx) => {
+      if (await tx.user.findFirst({ where: lookup(email), select: { id: true } }))
+        throw new AppError('Account exists', 409)
+      const user = await tx.user.create({
+        data: {
+          email,
+          displayName: name,
+          status: verified ? 'ACTIVE' : 'PENDING_EMAIL',
+          isEmailVerified: verified,
+          identities: { create: { provider: 'google', subject } },
+        },
+      })
+      if (!verified) return null
+      return createSession(tx, user, req, false)
+    },
+    { isolationLevel: 'Serializable' },
+  )
+  if (!result) return false
+  grant(res, result.s, result.token)
+  return true
 }
 export async function identityLogin(req, res, provider, subject) {
   const result = await db.$transaction(async (tx) => {
@@ -208,7 +231,7 @@ export async function revoke(req, res, id) {
 
 export async function changePassword(id, { currentPassword, newPassword }) {
   const user = await db.user.findUniqueOrThrow({ where: { id } })
-  if (!(await bcrypt.compare(currentPassword, user.password))) throw denied()
+  if (!user.password || !(await bcrypt.compare(currentPassword, user.password))) throw denied()
   const password = await bcrypt.hash(newPassword, 12)
   await db.user.update({ where: { id, password: user.password, status: 'ACTIVE' }, data: { password } })
   return { ok: true }

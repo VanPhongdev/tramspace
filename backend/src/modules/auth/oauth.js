@@ -3,14 +3,16 @@ import bcrypt from 'bcryptjs'
 import db from '../../lib/prisma.js'
 import redis from '../../lib/redis.js'
 import { live, denied } from '../../middlewares/auth.middleware.js'
-import { identityLogin, checkOrigin, origin } from './auth.service.js'
+import { verifyGoogle, googleProfile } from './google.js'
+import { quota } from '../../middlewares/rateLimit.middleware.js'
+import { registerGoogle, identityLogin, checkOrigin, origin } from './auth.service.js'
 import AppError from '../../utils/AppError.js'
 const providers = {
   google: [
     'https://accounts.google.com/o/oauth2/v2/auth',
     'https://oauth2.googleapis.com/token',
     'https://openidconnect.googleapis.com/v1/userinfo',
-    'openid email',
+    'openid email profile',
   ],
   github: [
     'https://github.com/login/oauth/authorize',
@@ -45,7 +47,7 @@ export async function oauth({ req, res, n, viewer: userId, data, query }) {
   if (link) {
     const user = userId && (await db.user.findUnique({ where: { id: userId } }))
     if (
-      !user ||
+      !user?.password ||
       !user.isEmailVerified ||
       !data.currentPassword ||
       !(await bcrypt.compare(data.currentPassword, user.password))
@@ -74,13 +76,16 @@ export async function oauth({ req, res, n, viewer: userId, data, query }) {
   if (n === 112) {
     const state = random(),
       browser = random(),
-      verifier = random()
+      verifier = random(),
+      nonce = provider === 'google' ? random() : undefined
     await redis.set(
       'oauth:' + hash(state),
       JSON.stringify({
         browser: hash(browser),
         provider,
         verifier,
+        nonce,
+        allowRegistration: provider === 'google' && !link && data.acceptTermsAndAge === true,
         ...(link ? { userId, sid: req.user.sid, epoch: req.user.epoch } : {}),
       }),
       { EX: 300, NX: true },
@@ -95,6 +100,7 @@ export async function oauth({ req, res, n, viewer: userId, data, query }) {
           redirect_uri,
           response_type: 'code',
           scope,
+          ...(nonce ? { nonce } : {}),
           state,
           code_challenge: hash(verifier),
           code_challenge_method: 'S256',
@@ -118,7 +124,10 @@ export async function oauth({ req, res, n, viewer: userId, data, query }) {
       }),
     })
     if (!credential.access_token) throw denied()
-    const info = await load(profile, { headers: { Authorization: 'Bearer ' + credential.access_token } })
+    const info =
+      provider === 'google'
+        ? await verifyGoogle(credential.id_token, client_id, flow.nonce)
+        : await load(profile, { headers: { Authorization: 'Bearer ' + credential.access_token } })
     const subject = provider === 'google' ? info.sub : info.id
     if (!subject || !/^\d{1,64}$/.test(String(subject))) throw denied()
     const key = { provider, subject: String(subject) }
@@ -141,7 +150,36 @@ export async function oauth({ req, res, n, viewer: userId, data, query }) {
         },
         { isolationLevel: 'Serializable' },
       )
-    } else await identityLogin(req, res, provider, key.subject)
+    } else if (
+      provider === 'google' &&
+      !(await db.identity.findUnique({ where: { provider_subject: key } }))
+    ) {
+      const profile = googleProfile(info)
+      if (
+        await db.user.findFirst({
+          where: { email: { equals: profile.email, mode: 'insensitive' } },
+          select: { id: true },
+        })
+      ) {
+        res.redirect(303, origin + '/login?oauth=link')
+        return
+      }
+      if (!flow.allowRegistration) throw denied()
+      await quota(req, res, 'google-registration', req.ip, 10)
+      await quota(req, res, 'email', profile.email, 10)
+      const active = await registerGoogle(req, res, profile)
+      res.redirect(303, origin + (active ? '/' : '/verify'))
+      return
+    } else {
+      if (
+        provider === 'google' &&
+        (await db.identity.count({ where: { ...key, user: { status: 'PENDING_EMAIL' } } }))
+      ) {
+        res.redirect(303, origin + '/verify')
+        return
+      }
+      await identityLogin(req, res, provider, key.subject)
+    }
     res.redirect(303, origin + (flow.userId ? '/settings' : '/'))
   } catch {
     res.redirect(303, origin + '/login?oauth=failed')
