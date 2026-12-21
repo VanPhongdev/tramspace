@@ -55,7 +55,7 @@
   --card: 16px;
   --panel: 18px;
   --full: 999px;
-  --micro: 150ms;
+  --micro: 120ms; --menu-enter:145ms;--auth-enter:310ms;--media-enter:220ms;--feed:660px;--layer-menu:15;--layer-header:5;--layer-toast:35;
   --enter: 200ms;
   --family: 'Be Vietnam Pro', sans-serif;
   --meta: 12px;
@@ -154,11 +154,11 @@
 :root {
   --field-border: var(--edge);
   --link-ink: var(--primary);
-  --bar: 68px;
+  --bar: 66px;
   --rail: 60px;
   --target: 44px;
-  --content: 720px;
-  --sheet: 530px;
+  --content: 820px;
+  --sheet: 520px;
   --hair: 1px solid var(--line);
   --shade-image: linear-gradient(transparent, var(--shade));
 }

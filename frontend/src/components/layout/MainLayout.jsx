@@ -2,7 +2,7 @@ import { copy } from '../../lib/copy'
 import { useState } from 'react'
 import { Outlet, Link, useLocation } from 'react-router-dom'
 import {
-  House,
+  House, Clapperboard, CalendarDays, Share2, UsersRound,
   MessageCircle,
   Compass,
   Bookmark,
@@ -93,6 +93,7 @@ function Account() {
                   {t(copy.language)}
                   <ChevronRight />
                 </button>
+                <Link to="/saved" onClick={close}><Bookmark/>{t(copy.saved)}</Link><Link to="/shares" onClick={close}><Share2/>{t("Bài chia sẻ|Shares")}</Link>
                 <hr />
                 <button
                   onClick={() => {
@@ -122,7 +123,7 @@ function Contacts() {
     <aside>
       {q.data?.length && !q.error ? (
         <>
-          <h2>{t(copy.friendsAlt)}</h2>
+          <Link to="/discover/suggestions"><UsersRound/>{t("Gợi ý kết bạn|Suggestions")}</Link><hr/><h2>{t("Người liên hệ|Contacts")}</h2>
           {q.data.slice(0, 6).map((x) => (
             <Person key={x.id} user={x} />
           ))}
@@ -146,39 +147,20 @@ function Contacts() {
 }
 export default function MainLayout() {
   const { t, user } = useApp(),
-    { pathname, search: params } = useLocation(),
+    { pathname } = useLocation(),
     [writing, write] = useState(false),
     [search, show] = useState(false),
     [draft, keep] = useState({}),
     [hasDraft, mark] = useState(false)
   useGuard(hasDraft)
-  const profile = '/profile/' + (user.username || user.id)
-  const links = [
-    ['/', House, copy.home],
-    [profile, UserRound, copy.profile],
-    ['/connections', Users, copy.friendsAlt],
-    ['/discover', Compass, 'Khám phá|Explore'],
-    ['/settings', Settings, copy.settings],
-  ]
-  const nav = links.map(([path, Symbol, label]) => (
-    <Link
-      className={
-        path === pathname + params ||
-        (path === '/' && pathname === '/') ||
-        (path === '/settings' && pathname.startsWith('/settings/'))
-          ? 'active'
-          : ''
-      }
-      aria-current={path === pathname + params ? 'page' : undefined}
-      key={path}
-      title={t(label)}
-      aria-label={t(label)}
-      to={path}
-    >
-      <Symbol />
-      <span>{t(label)}</span>
-    </Link>
-  ))
+
+  const primary = [['/',House,copy.home],['/connections',UsersRound,copy.friendsAlt],['/reels',Clapperboard,'Reels'],['/discover',Compass,'Khám phá|Explore']]
+  const chat=['/messages',MessageCircle,'Tin nhắn|Messages']
+  const side=[...primary.slice(0,3),['/discover/communities',Users,'Cộng đồng|Communities'],['/discover/events',CalendarDays,'Sự kiện|Events'],['/saved',Bookmark,copy.saved],['/shares',Share2,'Bài chia sẻ|Shares'],['/settings',Settings,copy.settings],...primary.slice(3),chat]
+  function links(items){return items.map(([path,Symbol,label])=>{
+    const active=pathname===path|| (path!=='/'&&pathname.startsWith(path+'/')&&!items.some(([other])=>other.length>path.length&&pathname.startsWith(other)))
+    return <Link key={path} title={t(label)} aria-label={t(label)} className={active?'active':''} aria-current={active?'page':undefined} to={path}><Symbol/><span>{t(label)}</span></Link>
+  })}
   return (
     <>
       <header>
@@ -186,7 +168,7 @@ export default function MainLayout() {
         <div className="desktop">
           <Lookup />
         </div>
-        <div className="mobile">
+        <nav className="topnav" aria-label={t(copy.navigation)}>{links(primary)}</nav><Link className="inbox-link" aria-label={t(chat[2])} to="/messages"><MessageCircle/></Link><div className="mobile">
           <Icon label={copy.search} onClick={() => show(!search)}>
             <Search />
           </Icon>
@@ -202,25 +184,15 @@ export default function MainLayout() {
           <Lookup done={() => show(false)} />
         </div>
       )}
-      <div className={'layout ' + (pathname === '/' ? 'home' : '')}>
-        <nav aria-label={t(copy.navigation)}>
-          {nav}
-          <Link to="/messages" aria-label={t('Tin nhắn|Messages')}>
-            <MessageCircle />
-            <span>{t('Tin nhắn|Messages')}</span>
-          </Link>
-          <Link to="/saved" aria-label={t(copy.saved)}>
-            <Bookmark />
-            <span>{t(copy.saved)}</span>
-          </Link>
-        </nav>
+      <div className={'layout ' + (pathname === '/' ? 'home' : pathname.startsWith('/messages')?'chat-layout':'')}>
+        <nav aria-label={t(copy.navigation)}><Person user={user}/>{links(side)}</nav>
         <main>
           <Outlet context={{ compose: () => write(true), hasDraft }} />
         </main>
         {pathname === '/' && <Contacts />}
       </div>
       <footer>
-        <nav aria-label={t(copy.mobileNavigation)}>{nav}</nav>
+        <nav aria-label={t(copy.mobileNavigation)}>{links([...primary,chat])}</nav>
       </footer>
       {writing && (
         <CreatePost
