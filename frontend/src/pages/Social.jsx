@@ -168,7 +168,12 @@ export function Connections() {
   )
   return (
     <section className="card pad">
-      <Title>{'Kết nối|Connections'}</Title>
+      <div className="row between wrap">
+        <Title>{'Kết nối|Connections'}</Title>
+        <Link className="soft" to="/discover/suggestions">
+          {t('Gợi ý kết bạn|Suggestions')}
+        </Link>
+      </div>
       <Tabs keys={keys} value={tab} change={(tab) => set({ tab })} />
       {q.items.map((x) => (
         <div className="social-line row wrap between" key={x.id}>

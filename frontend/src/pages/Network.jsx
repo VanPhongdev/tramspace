@@ -132,6 +132,7 @@ function Browse({ section, id }) {
                 </Link>
               ) : (
                 <Link className="discovery-item" to={'/discover/' + section + '/' + x.id}>
+                  {section === 'events' ? <CalendarDays /> : <UsersRound />}
                   <h2>{x.name}</h2>
                   <Description x={x} />
                 </Link>
@@ -281,7 +282,8 @@ function Detail({ path, group }) {
   if (q.error || !x) return <Status q={q} />
   return (
     <>
-      <section className="card pad">
+      <section className="card pad community-detail">
+        {group ? <UsersRound /> : <CalendarDays />}
         <h2>{x.name}</h2>
         <Description x={x} />
         <Person user={x.owner} />

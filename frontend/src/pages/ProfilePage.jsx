@@ -113,7 +113,8 @@ export default function ProfilePage() {
   const { handle } = useParams(),
     { user, t, lang } = useApp(),
     [params, select] = useSearchParams(),
-    friends = params.get('tab') === 'friends'
+    friends = params.get('tab') === 'friends',
+    photos = params.get('tab') === 'photos'
   const q = useQuery({
     queryKey: ['profile', handle],
     queryFn: ({ signal }) => request('profiles/' + encodeURIComponent(handle), 'GET', undefined, { signal }),
@@ -176,8 +177,11 @@ export default function ProfilePage() {
           )}
           <hr />
           <div className="row">
-            <button aria-pressed={!friends} onClick={() => select({})}>
+            <button aria-pressed={!friends && !photos} onClick={() => select({})}>
               {t(copy.posts)}
+            </button>
+            <button aria-pressed={photos} onClick={() => select({ tab: 'photos' })}>
+              {t('Ảnh|Photos')}
             </button>
             <button aria-pressed={friends} onClick={() => select({ tab: 'friends' })}>
               {t(copy.friendsAlt)}
@@ -185,7 +189,11 @@ export default function ProfilePage() {
           </div>
         </div>
       </section>
-      {friends ? <Friends id={p.id} /> : <Posts path={'users/' + p.id + '/posts'} />}
+      {friends ? (
+        <Friends id={p.id} />
+      ) : (
+        <Posts filter={photos ? 'images' : ''} path={'users/' + p.id + '/posts'} />
+      )}
     </>
   )
 }
