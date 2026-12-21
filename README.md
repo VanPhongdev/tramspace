@@ -226,6 +226,18 @@ Web dùng chứng chỉ tự ký tại `https://localhost:8443`. Mailpit tại `
 </details>
 
 <a id="qa"></a>
+### Đăng nhập và xác minh
+
+Chọn **Google** trên trang đăng nhập. Lần đầu, nút Google xác nhận điều kiện đủ 13 tuổi và đồng ý điều khoản. TramSpace dùng tên và email từ Google, để trống ngày sinh và giới tính. Với Gmail hoặc Google Workspace đã xác minh, bạn vào thẳng bảng tin. Với địa chỉ cần kiểm tra thêm, nhập email tại trang xác minh để nhận mã, sau đó đăng nhập lại bằng Google. Nếu email đã có tài khoản, đăng nhập bằng mật khẩu rồi vào **Cài đặt → Liên kết Google** và xác nhận mật khẩu. Để đặt mật khẩu đầu tiên trước khi gỡ Google, dùng **Quên mật khẩu** và mở liên kết trong email.
+
+Nếu cần xác minh email, nhập hoặc dán mã vào sáu ô rồi nhấn **Xác minh**. Mã có hiệu lực 10 phút. Sau 60 giây có thể xin mã mới. Liên kết đặt lại mật khẩu có hiệu lực 15 phút.
+
+### Ảnh và video
+
+Dùng Cloudinary với Dynamic Folder Mode. Trong Media Library, tìm ảnh và video dưới `tramspace/` theo mục đích (`avatars`, `covers`, `posts`, `stories`, `reels`, `videos`). Thư mục chỉ xuất hiện khi có upload tương ứng. Public ID độc lập với thư mục. Ảnh được chuyển sang WebP, video giữ định dạng video. API kiểm tra quyền trước khi trả nội dung `authenticated`.
+
+Với database cũ, dừng ghi, sao lưu PostgreSQL và thử phục hồi trước. Từ `backend`, đặt `MEDIA_BACKUP_DIR` trỏ tới thư mục riêng đã tạo ngoài Git. Chạy `node scripts/migrate-media.js` để kiểm kê và lưu bản sao. Kiểm tra danh sách trước khi chạy lại với `--apply`. Script giữ nguyên nguồn, có thể chạy lại sau gián đoạn. Nếu cần khôi phục, dùng bản dump trước chuyển đổi và thông tin thư mục trong bản sao. Chỉ khôi phục ràng buộc mật khẩu bắt buộc sau khi mọi tài khoản Google đã thiết lập mật khẩu.
+
 ## Kiểm thử trên dữ liệu riêng
 
 **Bộ test backend có ghi và dọn dữ liệu.** Chỉ dùng `tram_space_test` và Redis tạm `127.0.0.1:56581/12`. Cài dependency backend và chạy `npx prisma generate` trong `backend` trước lần đầu kiểm thử. [Trình chạy](backend/scripts/run-tests.js) kiểm tra cả hai đích trước khi gọi Prisma hoặc Vitest.
