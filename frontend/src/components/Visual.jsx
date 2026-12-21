@@ -90,7 +90,12 @@ function Publish({ reel, replace, close }) {
     else {
       let row = last.current?.file === file ? last.current.row : null
       if (row?.state === 'FAILED') row = await request('assets/' + row.id + '/retry', 'POST')
-      if (!row) row = await request('clips', 'POST', { size: file.size, mime: file.type })
+      if (!row)
+        row = await request('clips', 'POST', {
+          size: file.size,
+          mime: file.type,
+          purpose: reel ? 'REEL' : 'STORY',
+        })
       last.current = { file, row }
       if (row.state === 'RESERVED') {
         row = await request('clips/' + row.id + '/content', 'PUT', file, {

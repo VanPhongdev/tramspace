@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { mediaFolder } from './folders.js'
 import sharp from 'sharp'
 import { v2 as cloud } from 'cloudinary'
 import db from '../../lib/prisma.js'
@@ -10,15 +11,16 @@ const testStore = new Map()
 const lab = process.env.NODE_ENV === 'test'
 const options = { type: 'authenticated', resource_type: 'image' }
 export const provider = {
-  async put(ref, bytes) {
+  async put(ref, bytes, purpose) {
     if (lab) {
       testStore.set(ref, bytes)
       return
     }
     const result = await new Promise((resolve, reject) =>
       cloud.uploader
-        .upload_stream({ ...options, public_id: ref, overwrite: false }, (err, value) =>
-          err ? reject(err) : resolve(value),
+        .upload_stream(
+          { ...options, asset_folder: mediaFolder(purpose), public_id: ref, overwrite: false },
+          (err, value) => (err ? reject(err) : resolve(value)),
         )
         .end(bytes),
     )
@@ -90,7 +92,7 @@ export async function confirm(ownerId, id, bytes) {
     throw invalid()
   }
   try {
-    await provider.put(a.providerRef, clean)
+    await provider.put(a.providerRef, clean, a.purpose)
   } catch {
     throw unavailable()
   }

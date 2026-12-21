@@ -1,3 +1,4 @@
+import { mediaFolder, clipPurpose } from './upload/folders.js'
 import { randomUUID } from 'node:crypto'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
@@ -105,6 +106,7 @@ async function upload(req, row) {
     const uploadOptions = {
       ...options,
       public_id: row.ref,
+      asset_folder: mediaFolder(clipPurpose(row.ref), 'video'),
       overwrite: false,
       chunk_size: 6000000,
       ...(url?.startsWith('https://') ? { notification_url: url + '/api/v1/integrations/media/events' } : {}),
@@ -199,6 +201,7 @@ export async function sweepMedia() {
       await db.clip.update({ where: { id: clip.id }, data: { state: 'DELETED' } })
   }
 }
+const videoRef = (purpose) => 'tramspace/video/' + (purpose ? purpose + '/' : '') + randomUUID()
 export async function visual({ n, id, viewer: u, req, res, data: d, take }) {
   if (n === 83) {
     d.clipId = d.clipId || d.assetId
@@ -208,7 +211,7 @@ export async function visual({ n, id, viewer: u, req, res, data: d, take }) {
   if (n === 132) return stream(req, res, id, u)
   if (n === 130)
     return db.clip.create({
-      data: { ...d, ownerId: u, state: 'RESERVED', ref: 'tramspace/video/' + randomUUID() },
+      data: { size: d.size, mime: d.mime, ownerId: u, state: 'RESERVED', ref: videoRef(d.purpose) },
       select: status,
     })
   if ([80, 81, 131].includes(n)) {
@@ -229,7 +232,7 @@ export async function visual({ n, id, viewer: u, req, res, data: d, take }) {
           size: row.size,
           ownerId: u,
           state: 'RESERVED',
-          ref: 'tramspace/video/' + randomUUID(),
+          ref: videoRef(clipPurpose(row.ref)),
         },
         select: status,
       })
@@ -260,6 +263,7 @@ export async function visual({ n, id, viewer: u, req, res, data: d, take }) {
       !(await tx.clip.count({
         where: {
           id: d.clipId,
+          NOT: { ref: { startsWith: 'tramspace/video/' + (n === 76 ? 'REEL' : 'STORY') + '/' } },
           ownerId: u,
           postId: null,
           story: null,

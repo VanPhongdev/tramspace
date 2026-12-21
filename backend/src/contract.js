@@ -195,7 +195,11 @@ export function body(n, legacy) {
         assetId: uuid.optional(),
         clipId: uuid.optional(),
       }).refine((x) => !!x.clipId !== !!x.assetId),
-      130: schema({ mime: z.enum(['video/mp4', 'video/webm']), size: z.int().min(12).max(209715200) }),
+      130: schema({
+        purpose: z.enum(['STORY', 'REEL']).optional(),
+        mime: z.enum(['video/mp4', 'video/webm']),
+        size: z.int().min(12).max(209715200),
+      }),
       85: schema({ userId: uuid }),
       88: schema({
         clientId: uuid.optional(),
