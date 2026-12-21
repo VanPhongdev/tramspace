@@ -1,4 +1,7 @@
 import Identities from './Identities'
+import AuthVisual from './AuthVisual'
+import BirthDate from './BirthDate'
+import './auth.css'
 import { copy } from '../lib/copy'
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
@@ -77,7 +80,9 @@ export default function LoginPage({ mode }) {
           mark(r.errors)
           return
         }
-        navigate('/verify', { state: { challenge: r.data.challengeId, resend: deadline(r.data) } })
+        navigate('/verify', {
+          state: { challenge: r.data.challengeId, resend: deadline(r.data) },
+        })
       } else if ((verify && challenge) || reset) {
         if (reset && !validPassword(password)) return setError(passwordHint)
         await api.confirmCode(
@@ -129,35 +134,62 @@ export default function LoginPage({ mode }) {
     />
   )
   return (
-    <main className="auth">
-      <section>
+    <main className={signup ? 'entry entry-signup' : 'entry'}>
+      <AuthVisual signup={signup} />
+      <form onSubmit={submit}>
         <Brand />
-        <h1>{t(copy.everyDayHasAStory)}</h1>
-        <div className="station" />
-        <p>{t(copy.shareMomentsWithThePeopleYouLove)}</p>
-      </section>
-      <form className="card pad" onSubmit={submit}>
         <div className="row between">
-          <h2>{t(label)}</h2>
-          <button type="button" onClick={() => setLang(lang === 'vi' ? 'en' : 'vi')}>
+          <h1>
+            {t(
+              login
+                ? 'Chào mừng trở lại|Welcome back'
+                : signup
+                  ? 'Tạo tài khoản của bạn|Create your account'
+                  : label,
+            )}
+          </h1>
+          <button
+            type="button"
+            aria-label={lang === 'vi' ? 'English' : 'Tiếng Việt'}
+            onClick={() => setLang(lang === 'vi' ? 'en' : 'vi')}
+          >
             {lang === 'vi' ? 'EN' : 'VI'}
           </button>
         </div>
+        {(login || signup) && (
+          <p className="entry-intro">
+            {t(
+              login
+                ? 'Đăng nhập để tiếp tục hành trình của bạn trên TramSpace.|Sign in to continue your journey on TramSpace.'
+                : 'Tham gia cùng mọi người và chia sẻ khoảnh khắc của bạn.|Join the community and share your moments.',
+            )}
+          </p>
+        )}
         {signup && (
           <>
-            {input('fullName', copy.fullName, 'text', { autoComplete: 'name', maxLength: 50 })}
-            {input('dob', copy.dateOfBirth, 'date')}
-            <label>
-              {t(copy.gender)}
-              <select name="gender">
-                <option value="OTHER">{t(copy.other)}</option>
-                <option value="FEMALE">{t(copy.female)}</option>
-                <option value="MALE">{t(copy.male)}</option>
-              </select>
-            </label>
+            {input('fullName', copy.fullName, 'text', {
+              autoComplete: 'name',
+              maxLength: 50,
+              placeholder: 'Nguyễn Văn A',
+            })}
+            <div className="entry-pair">
+              <BirthDate error={fields.dob} />
+              <label>
+                {t(copy.gender)}
+                <select name="gender">
+                  <option value="OTHER">{t(copy.other)}</option>
+                  <option value="FEMALE">{t(copy.female)}</option>
+                  <option value="MALE">{t(copy.male)}</option>
+                </select>
+              </label>
+            </div>
           </>
         )}
-        {!((verify && challenge) || reset) && input('email', 'Email', 'email', { autoComplete: 'email' })}
+        {!((verify && challenge) || reset) &&
+          input('email', 'Email', 'email', {
+            autoComplete: 'email',
+            placeholder: 'email@example.com',
+          })}
         {verify && challenge && (
           <>
             {input('code', copy.hint6DigitEmailCode, 'text', {
@@ -188,11 +220,13 @@ export default function LoginPage({ mode }) {
         {(login || signup || reset) &&
           input('password', copy.password, 'password', {
             autoComplete: login ? 'current-password' : 'new-password',
+            placeholder: '••••••••',
           })}
         {signup && (
           <>
             {input('confirmPassword', copy.confirmPassword, 'password', {
               autoComplete: 'new-password',
+              placeholder: '••••••••',
             })}
             <label>
               <input type="checkbox" name="terms" required />
@@ -201,10 +235,13 @@ export default function LoginPage({ mode }) {
           </>
         )}
         {login && (
-          <label>
-            <input type="checkbox" name="remember" />
-            {t(copy.rememberMe)}
-          </label>
+          <div className="entry-options">
+            <label>
+              <input type="checkbox" name="remember" />
+              {t(copy.rememberMe)}
+            </label>
+            <Link to="/forgot">{t(copy.forgotPassword)}</Link>
+          </div>
         )}
         {reset && (
           <>
@@ -242,17 +279,23 @@ export default function LoginPage({ mode }) {
         </button>
         {login ? (
           <>
-            <Link to="/about">{t('Giới thiệu TramSpace|About TramSpace')}</Link>
-            <Identities />
-            <Link to="/forgot">{t(copy.forgotPassword)}</Link>
-            <Link to="/verify">{t(copy.verifyEmail)}</Link>
-            <hr />
-            <Link className="soft" to="/register">
-              {t(copy.createAccount)}
-            </Link>
+            <div className="entry-providers">
+              <span>{t('hoặc|or')}</span>
+              <Identities />
+            </div>
+            <div className="entry-switch">
+              {t('Chưa có tài khoản?|New to TramSpace?')} <Link to="/register">{t(copy.createAccount)}</Link>
+            </div>
+            <div className="entry-links">
+              <Link to="/verify">{t(copy.verifyEmail)}</Link>
+              <Link to="/about">{t('Giới thiệu TramSpace|About TramSpace')}</Link>
+            </div>
           </>
         ) : (
-          <Link to="/login">{t(copy.signIn)}</Link>
+          <div className="entry-switch">
+            {signup && t('Đã có tài khoản? |Already have an account? ')}
+            <Link to="/login">{t(copy.signIn)}</Link>
+          </div>
         )}
       </form>
     </main>

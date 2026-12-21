@@ -563,29 +563,6 @@ article > .pad > .row > .person {
   border-bottom: var(--hair);
   padding-block: var(--s16);
 }
-.auth {
-  min-height: 100dvh;
-  display: grid;
-  grid-template-columns: 1fr minmax(340px, 440px);
-  align-items: center;
-  gap: 8vw;
-  width: min(94%, 1024px);
-  margin: auto;
-  padding-block: var(--s32);
-}
-.auth h1 {
-  font-size: var(--display);
-  margin-top: var(--s32);
-}
-.auth p:not(.error) {
-  color: var(--muted);
-}
-.auth form {
-  padding: var(--s24);
-}
-.auth form a {
-  width: 100%;
-}
 .station {
   background: var(--primary);
   width: 120px;
@@ -728,30 +705,6 @@ article > .pad > .row > .person {
     gap: var(--s4);
     padding-inline: var(--s4);
   }
-  .auth {
-    display: flex;
-    width: 100%;
-    padding: var(--s16);
-    gap: var(--s20);
-    align-items: stretch;
-    justify-content: center;
-  }
-  .auth form {
-    padding: var(--s16);
-    border-radius: var(--card);
-    border: var(--hair);
-  }
-  .auth section {
-    text-align: center;
-  }
-  .auth .brand {
-    justify-content: center;
-  }
-  .auth section h1,
-  .auth section p,
-  .auth .station {
-    display: none;
-  }
   dialog.compose {
     width: 100%;
     max-height: none;
@@ -806,17 +759,11 @@ header .brand {
 .photos img {
   border-radius: var(--control);
 }
-.auth .brand {
-  width: max-content;
-}
 .viewer button:hover {
   color: var(--white);
   background: var(--black);
 }
 @media (max-width: 699px) {
-  .auth .brand {
-    margin: auto;
-  }
   .actions {
     flex-wrap: wrap;
   }

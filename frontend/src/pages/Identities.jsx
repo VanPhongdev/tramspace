@@ -1,3 +1,4 @@
+import { GoogleIcon, GitHubIcon } from './ProviderIcons'
 import { useState, useEffect } from 'react'
 import { Dialog } from '../components/UI'
 import { useApp, useAction, request } from '../lib/state'
@@ -21,6 +22,9 @@ export default function Identities({ linked }) {
     },
     () => choose(null),
   )
+  const names = linked
+    ? [...new Set([...options, ...linked])]
+    : [...options.filter((n) => n !== 'github'), 'github']
   return (
     <>
       {!linked && new URLSearchParams(location.search).has('oauth') && (
@@ -30,21 +34,29 @@ export default function Identities({ linked }) {
           )}
         </p>
       )}
-      {Array.from(new Set([...options, ...(linked || [])])).map((name) => (
+      {names.map((name) => (
         <button
           key={name}
-          disabled={change.isPending}
+          disabled={change.isPending || (!linked && !options.includes(name))}
           type="button"
           onClick={() => (linked ? choose(name) : change.mutate({ name }))}
         >
-          {t(
-            !linked
-              ? 'Đăng nhập với|Sign in with'
-              : linked.includes(name)
-                ? 'Hủy liên kết|Unlink'
-                : 'Liên kết|Link',
-          )}{' '}
-          {name === 'google' ? 'Google' : 'GitHub'}
+          {linked ? (
+            <>
+              {t(linked.includes(name) ? 'Hủy liên kết|Unlink' : 'Liên kết|Link')}{' '}
+              {name === 'google' ? 'Google' : 'GitHub'}
+            </>
+          ) : name === 'google' ? (
+            <>
+              <GoogleIcon />
+              Google
+            </>
+          ) : (
+            <>
+              <GitHubIcon />
+              GitHub{!options.includes(name) && <small>{t('Sắp ra mắt|Coming soon')}</small>}
+            </>
+          )}
         </button>
       ))}
       {provider && (
