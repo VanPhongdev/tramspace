@@ -1,4 +1,14 @@
 /reports/
+node_modules/
+dist/
+coverage/
+.cache/
+.vite/
+.vite-temp/
+playwright-report/
+test-results/
+*.tmp
+*.tsbuildinfo
 
 /.env.local
 
