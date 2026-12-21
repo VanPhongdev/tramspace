@@ -37,6 +37,7 @@ export default function Identities({ linked }) {
       {names.map((name) => (
         <button
           key={name}
+          title={!linked && !options.includes(name) ? t('Sắp ra mắt|Coming soon') : undefined}
           disabled={change.isPending || (!linked && !options.includes(name))}
           type="button"
           onClick={() => (linked ? choose(name) : change.mutate({ name }))}
@@ -54,7 +55,7 @@ export default function Identities({ linked }) {
           ) : (
             <>
               <GitHubIcon />
-              GitHub{!options.includes(name) && <small>{t('Sắp ra mắt|Coming soon')}</small>}
+              GitHub
             </>
           )}
         </button>

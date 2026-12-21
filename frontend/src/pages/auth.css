@@ -122,6 +122,12 @@
 .entry-providers button {
   border: 1px solid var(--edge);
   min-height: 48px;
+  padding: 6px;
+  gap: var(--s8);
+}
+.entry-providers button:disabled {
+  background: transparent;
+  cursor: not-allowed;
 }
 .entry-switch {
   margin-top: var(--s16);
@@ -305,15 +311,6 @@
   border-radius: 50%;
   margin-left: -8px;
   border: 2px solid var(--raised);
-}
-.entry-providers button {
-  flex-wrap: wrap;
-  gap: 2px 8px;
-  padding: 6px;
-}
-.entry-providers button small {
-  width: 100%;
-  font-size: var(--meta);
 }
 .entry-providers button svg {
   flex: none;
