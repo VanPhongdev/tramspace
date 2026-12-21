@@ -55,7 +55,14 @@
   --card: 16px;
   --panel: 18px;
   --full: 999px;
-  --micro: 120ms; --menu-enter:145ms;--auth-enter:310ms;--media-enter:220ms;--feed:660px;--layer-menu:15;--layer-header:5;--layer-toast:35;
+  --micro: 120ms;
+  --menu-enter: 145ms;
+  --auth-enter: 310ms;
+  --media-enter: 220ms;
+  --feed: 660px;
+  --layer-menu: 15;
+  --layer-header: 5;
+  --layer-toast: 35;
   --enter: 200ms;
   --family: 'Be Vietnam Pro', sans-serif;
   --meta: 12px;

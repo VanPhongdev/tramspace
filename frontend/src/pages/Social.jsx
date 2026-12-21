@@ -98,6 +98,17 @@ export function Lookup({ done }) {
     >
       {(close) => (
         <>
+          {name && (term !== name || suggestions.isFetching) && (
+            <small role="status">{t(copy.loading)}</small>
+          )}
+          {name === term && suggestions.error && <Failure error={suggestions.error} />}
+          {name &&
+            name === term &&
+            !suggestions.isFetching &&
+            !suggestions.error &&
+            !suggestions.data?.length && (
+              <small>{t('Không tìm thấy người phù hợp|No matching people')}</small>
+            )}
           {name === term &&
             !suggestions.error &&
             suggestions.data?.map((x) => (
@@ -149,7 +160,7 @@ export function Results() {
           )}
         </div>
       ))}
-      <Status q={list} />
+      <Status q={list} empty="Không có kết quả phù hợp|No matching results" />
     </section>
   )
 }
