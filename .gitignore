@@ -8,3 +8,12 @@
 !/.env.local.example
 *.dump
 *.rdb
+*.zip
+*.backup
+*.log
+*.pem
+*.key
+*.tar
+*.sql.gz
+*.sql.bak
+/backups/

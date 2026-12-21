@@ -10,7 +10,7 @@ RUN npm ci --omit=dev --no-fund --no-audit && ./node_modules/.bin/prisma generat
 
 FROM base AS runtime
 COPY --from=build /app/node_modules ./node_modules
-COPY package.json server.js ./
+COPY package.json server.js local.mjs ./
 COPY prisma ./prisma
 COPY src ./src
 USER node

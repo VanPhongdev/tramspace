@@ -1,0 +1,83 @@
+name: tramspace
+x-app: &app
+  image: tramspace-api:dev
+  volumes:
+    - ./backend/.env:/app/.env:ro
+  entrypoint: ["node", "local.mjs"]
+  depends_on:
+    postgres: {condition: service_healthy}
+    redis: {condition: service_healthy}
+    migrate: {condition: service_completed_successfully}
+  healthcheck:
+    test: ["CMD","node","-e","fetch('http://127.0.0.1:3000/ready').then(r=>process.exit(r.ok?0:1))"]
+    interval: 10s
+    timeout: 6s
+    retries: 10
+  stop_grace_period: 20s
+services:
+  postgres:
+    image: postgres:18-bookworm
+    ports: ["127.0.0.1:5433:5432"]
+    volumes:
+      - data:/var/lib/postgresql
+      - ./backend/.env:/root/tram.env:ro
+    environment:
+      POSTGRES_DB: tram_space
+      POSTGRES_USER: postgres
+    entrypoint:
+      - bash
+      - -ec
+      - |
+        url=$$(sed -nE 's/^[[:space:]]*DATABASE_URL[[:space:]]*=[[:space:]]*["'"'"']?postgres(ql)?:\/\/postgres:([^@]+)@localhost:5433\/tram_space.*/\2/p' /root/tram.env)
+        [[ "$$url" =~ ^[a-zA-Z0-9._~-]+$$ && "$$url" != CHANGE_ME ]] || { echo 'Check local DATABASE_URL' >&2; exit 1; }
+        export POSTGRES_PASSWORD="$$url"
+        exec docker-entrypoint.sh postgres
+    healthcheck:
+      test: ["CMD","pg_isready","-h","127.0.0.1","-U","postgres","-d","tram_space"]
+      interval: 4s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+    ports: ["127.0.0.1:6379:6379"]
+    volumes: [cache:/data]
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 5s
+      retries: 12
+  migrate:
+    <<: *app
+    pull_policy: never
+    command: ["migrate"]
+    depends_on:
+      postgres: {condition: service_healthy}
+    healthcheck: {disable: true}
+  api:
+    <<: *app
+    build: ./backend
+    command: ["api"]
+    ports: ["127.0.0.1:3000:3000"]
+  worker:
+    <<: *app
+    pull_policy: never
+    depends_on:
+      api: {condition: service_healthy}
+    command: ["worker"]
+  frontend:
+    image: tramspace-web:dev
+    build:
+      context: ./frontend
+      target: local
+      args:
+        VITE_API_URL: http://localhost:3000
+    ports: ["127.0.0.1:5173:80"]
+    depends_on:
+      api: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD","wget","-qO-","http://127.0.0.1/"]
+      interval: 10s
+      retries: 8
+volumes:
+  data:
+  cache:
+    name: backend_redis-data
+    external: true

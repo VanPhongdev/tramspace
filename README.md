@@ -1,91 +1,145 @@
-# TramSpace - Không gian dành cho mọi người
+# TramSpace · Bàn giao local M6
 
-TramSpace là mạng xã hội web với bảng tin, hồ sơ, ảnh và video, tin ngắn, chat, khám phá, cộng đồng, sự kiện và các không gian quản trị có phân quyền.
+**Chọn một chế độ tại một thời điểm.** Cả hai dùng [web](http://localhost:5173), [API readiness](http://localhost:3000/ready), [Swagger](http://localhost:3000/docs) và [OpenAPI](http://localhost:3000/api/v1/openapi.json). Dùng đúng localhost để cookie và OAuth cùng origin đã cấu hình. Đây là môi trường cá nhân, HTTP trên loopback, không mở ra Internet.
 
-<img width="1918" height="1078" alt="image" src="https://github.com/user-attachments/assets/bbffa77e-7dcb-4317-91ae-6bc970f97f58" />
+| Thành phần | Từ Windows | Từ Compose | Lưu trữ |
+|---|---|---|---|
+| PostgreSQL 18 | localhost:5433 | postgres:5432 | tramspace_data, DB tram_space |
+| Redis 7 | localhost:6379 | redis:6379 | backend_redis-data, snapshot RDB |
+| API | localhost:3000 | api:3000 | Dev chạy chung worker, Docker tách riêng |
+| Frontend | localhost:5173 | frontend:80 | Vite khi phát triển, Nginx tĩnh khi dùng Docker |
 
-# Tính năng nổi bật đã hoàn thiện
+Trên máy bàn giao, PostgreSQL Windows ở 5432 là bản trước chuyển đổi. Không ghi vào đó hoặc chuyển qua lại bằng cách đổi URL. Trong DBeaver chọn PostgreSQL, localhost, 5433, tram_space, user postgres và mật khẩu trong cấu hình riêng. Không cần Neon hay Upstash.
 
-- **Xác thực & Bảo mật:**
-  - Đăng nhập và đăng ký tài khoản an toàn.
-  - Sử dụng JSON Web Token (JWT) và Redis để xác thực.
-- **Hồ sơ cá nhân (Profile):**
-  - Quản lý thông tin cá nhân cơ bản.
-  - Tải lên và thay đổi ảnh đại diện (Avatar), ảnh bìa (Cover).
-- **Bài viết (Posts):**
-  - Đăng bài viết mới trên bảng tin.
-  - Hỗ trợ tải lên hình ảnh đa phương tiện kèm theo bài đăng.
-- **Trang chủ (Home Feed):**
-  - Hiển thị danh sách các bài viết mới nhất từ người dùng.
+## Cài lần đầu
 
-# Công nghệ sử dụng
+Cần Docker Desktop dùng Linux containers, Compose v2 có include và --wait. Dùng Node 22 và npm khi phát triển. Full Docker không cần Node trên host. Lệnh PowerShell bắt đầu từ thư mục gốc, giữ nguyên tên project và volume.
 
-# Frontend
-- **Core:** React 19, Vite
-- **Styling:** Pure CSS
-- **Animation:** Framer Motion
-- **Routing:** React Router DOM v7
-- **HTTP Client:** Axios
+1. Nếu chưa có, tạo backend/.env từ backend/.env.example, frontend/.env từ frontend/.env.example. Không ghi đè file đã có. Đổi CHANGE_ME thành mật khẩu ngẫu nhiên dài (dùng chữ, số, dấu chấm, gạch ngang, gạch dưới hoặc dấu ~). Giữ đúng mẫu DATABASE_URL, một dòng, localhost:5433/tram_space. Đặt hai JWT secret ngẫu nhiên độc lập, tối thiểu 32 byte mỗi khóa. Giữ NODE_ENV=development, không đặt PROCESS_ROLE hoặc PROXY_HOPS trên host.
+2. Dùng CLIENT_URL=http://localhost:5173, API_PUBLIC_URL=http://localhost:3000, VITE_API_URL=http://localhost:3000. Google callback http://localhost:3000/api/v1/auth/oauth/google/callback. Cấu hình Google, Cloudinary và SMTP_URL, MAIL_FROM của Mailtrap Sandbox trong backend/.env. Thiếu SMTP sẽ không nhận OTP. GitHub để trống đến khi được cấu hình. Không đưa bí mật vào VITE_*, Git, ảnh hoặc log.
+3. Tạo volume Redis một lần nếu chưa có. Lệnh tạo với tên hiện hữu giữ dữ liệu. Không dùng chung với dự án khác.
 
-# Backend
-- **Core:** Node.js, Express.js
-- **Cơ sở dữ liệu:** PostgreSQL với Prisma ORM
-- **Lưu trữ đa phương tiện:** Cloudinary (kết hợp với Multer để xử lý file)
-- **Caching & Phiên đăng nhập:** Redis
-- **Bảo mật:** JSON Web Token (JWT), bcryptjs, helmet, cors
-- **Validation:** Zod
+~~~powershell
+docker volume create backend_redis-data
+docker compose up -d postgres redis
+docker compose ps
+~~~
 
-# Cấu trúc thư mục
+Postgres đọc thông tin khởi tạo từ file gắn chỉ đọc ở /root/tram.env. API, migrate và worker đọc cùng file ở /app/.env lúc chạy. Không đổi mật khẩu DB chỉ bằng sửa file khi volume đã có dữ liệu. Chỉ dùng image tin cậy. Không chia sẻ kết quả inspect hay log thô.
 
-```text
-TramSpace/
-├── backend/          # Chứa logic máy chủ, API và cấu hình database
-│   ├── prisma/       # Cấu hình kết nối DB và định nghĩa lược đồ (schema.prisma)
-│   ├── src/          # Mã nguồn backend (routes, controllers, services, middlewares)
-│   └── server.js     # Điểm khởi chạy của backend
-│
-└── frontend/         # Chứa mã nguồn giao diện React
-    ├── src/
-    │   ├── components/ # Các thành phần giao diện tái sử dụng
-    │   ├── pages/      # Các trang hiển thị (Home, Login, Register, Profile)
-    │   └── lib/        # Cấu hình thư viện (axios instance, ...)
-    └── index.html    # File gốc của ứng dụng frontend
-```
+## Development
 
-## Chạy bản build trên máy cá nhân
+Trong hai terminal riêng. Chỉ chạy npm ci lần đầu hoặc khi dependency/lockfile thay đổi. Sau sửa mã thông thường, Vite cập nhật giao diện, nodemon khởi động lại API và worker. Dừng bằng Ctrl+C ở cả hai cửa sổ trước khi đổi chế độ.
 
-Cần Docker Compose v2, cổng 8443 và 8025 còn trống. Chép .env.local.example thành .env.local tại thư mục gốc nếu chưa có. Điền ba giá trị ngẫu nhiên khác nhau bằng trình quản lý mật khẩu, mỗi giá trị 32 byte dạng hex. Không dùng lại khóa hoặc database thật. Các biến môi trường trong shell có thể ghi đè tệp, hãy dùng shell sạch.
+~~~powershell
+cd backend
+npm ci
+npx prisma generate
+npx prisma migrate deploy
+npx prisma migrate status
+npm run dev
+~~~
 
-    docker compose --env-file .env.local -f compose.local.yaml build api web
-    docker compose --env-file .env.local -f compose.local.yaml up -d --no-build
-    docker compose --env-file .env.local -f compose.local.yaml ps
+~~~powershell
+cd frontend
+npm ci
+npm run dev
+~~~
 
-Mở [TramSpace](https://localhost:8443). Chứng chỉ tự ký chỉ dành cho máy cá nhân. Kiểm tra [Mailpit](http://127.0.0.1:8025) để lấy mã thử bằng địa chỉ thuộc example.invalid. SMTP nội bộ không phát thư ra Internet. Không đặt khóa Cloudinary hay OAuth nếu chỉ cần kiểm thử luồng nội bộ. Khi không có provider media, tải tệp thật sẽ không hoạt động. Không có tài khoản quản trị mặc định.
+Các lần sau chỉ khởi động postgres và redis rồi npm run dev tại mỗi thư mục. Khi cập nhật schema, sao lưu trước, chạy lại generate và migrate deploy trong backend. Không dùng migrate reset hay db push trên DB chính. Với dữ liệu bài viết cũ cần lập lại hashtag, xem script backfill:tags, thực hiện riêng sau backup.
 
-PostgreSQL 18 và Redis 7 dùng volume riêng, không có cổng host. Migration chạy trước API và worker. Nginx kết thúc TLS và ghi lại địa chỉ nguồn từ kết nối trực tiếp. Chỉ dùng PROXY_HOPS=1 với topology này. Kiểm tra /health và /ready, theo dõi log health của cả hai tiến trình, đặc biệt worker=false, dead và stale. Dừng bằng lệnh sau để giữ volume.
+## Full Docker và chuyển chế độ
 
-    docker compose --env-file .env.local -f compose.local.yaml stop
+Từ Dev, dừng hẳn hai terminal ứng dụng, xác nhận 3000 và 5173 rảnh. Giữ postgres và redis. Từ thư mục gốc chạy
 
-## Phát triển
+~~~powershell
+docker compose up -d --build
+docker compose ps -a
+docker compose logs --tail 30 api worker
+~~~
 
-Dùng Node 22, PostgreSQL và Redis riêng cho phát triển. Trong backend, chép .env.example thành .env nếu chưa có, cấu hình DATABASE_URL, REDIS_URL, hai khóa JWT khác nhau, SMTP nội bộ và địa chỉ máy khách. Đối chiếu đúng database trước khi migrate. Trong frontend, dùng .env.example làm mẫu .env. Chỉ đặt URL công khai phía Vite.
+Migrate kết thúc mã 0 là bình thường. Chờ API, worker và frontend healthy rồi mở web. Trình duyệt gọi API trực tiếp qua cổng 3000. Khi sửa riêng frontend hoặc backend trong chế độ Docker, build phần tương ứng rồi up để áp dụng image mới. API, worker và migrate dùng cùng image.
 
-    cd backend
-    npm ci
-    npx prisma generate
-    npx prisma migrate deploy
-    npm run dev
+~~~powershell
+docker compose build frontend
+docker compose build api
+docker compose up -d
+~~~
 
-Trong terminal thứ hai chạy các lệnh sau từ thư mục dự án.
+Từ Docker quay lại Dev, hoặc dừng hệ thống rồi chạy lại
 
-    cd frontend
-    npm ci
-    npm run dev
+~~~powershell
+docker compose stop
+docker compose up -d postgres redis
+~~~
 
-Mặc định backend chạy chung worker ngoài Compose. Chạy npm run backfill:tags trong backend sau migration để bổ sung liên kết hashtag lịch sử theo lô 500 bài. Có thể chạy lại. Sao lưu trước khi thực hiện trên dữ liệu cần giữ.
+Sau đó chạy hai terminal Dev. Muốn ở lại Docker, chạy lệnh Full Docker thay cho hai terminal. Dừng toàn bộ bằng docker compose stop sau khi đã dừng npm. Không dùng down -v, prune hoặc chạy worker riêng trong Dev. Không bật cả stack Docker Desktop khi Dev đang chạy. Nếu lỗi cổng, kiểm tra tiến trình cũ. Nếu /ready trả 503, kiểm tra Postgres, bảng Session và Redis, migration, sau đó tải lại trang. Worker phải duy trì TTL dương.
 
-## Kiểm tra và vận hành
+~~~powershell
+docker compose exec -T postgres pg_isready -U postgres -d tram_space
+docker compose exec -T redis redis-cli ping
+docker compose exec -T redis redis-cli TTL worker:alive
+curl.exe -fsS http://localhost:3000/ready
+~~~
 
-Frontend có npm run lint, npm run test:privacy và npm run build. Backend có npm run test:unit. Bộ integration chỉ dùng PostgreSQL và Redis thử cô lập theo .github/workflows/m1.yml. Không trỏ bộ kiểm thử vào database đang dùng. Xem /docs ở development.
+## Sao lưu và thử phục hồi
 
-Để chuyển sang môi trường khác cần chứng chỉ tin cậy, giới hạn mạng, bí mật độc lập, SMTP có xác thực với miền gửi được xác minh, callback theo đúng API_PUBLIC_URL, snapshot và lưu WAL độc lập, giám sát cùng diễn tập phục hồi. Không mở trực tiếp bản Compose local ra Internet. Chỉ cấp GRANT_ADMIN/SYSTEM ngoài ứng dụng qua quy trình phê duyệt có kiểm toán. Hai người khác nhau đề xuất và duyệt quyền có hạn. Không tự cấp hoặc cấu hình quyền mặc định.
+Giữ Docker DB chạy, dừng ghi dữ liệu khi cần đối chiếu chính xác. Đặt tên file mới mỗi lần. Tránh chuyển file nhị phân qua redirect PowerShell. Ví dụ sau dùng thư mục riêng ngoài Git.
+
+~~~powershell
+$dir = Join-Path $env:LOCALAPPDATA 'TramSpace\Backups'
+New-Item -ItemType Directory -Force $dir | Out-Null
+$file = Join-Path $dir ("tram-" + [guid]::NewGuid() + ".dump")
+docker compose exec -T postgres pg_dump -U postgres -Fc -d tram_space -f /tmp/final.dump
+docker compose cp postgres:/tmp/final.dump $file
+docker compose exec -T postgres pg_restore --list /tmp/final.dump
+docker compose exec -T postgres unlink /tmp/final.dump
+~~~
+
+Kiểm tra từng lệnh thành công trước khi tiếp tục. Chỉ phục hồi vào instance trống cô lập. Cổng thử 55581 và 56581 không được dùng bởi ứng dụng chính. Dừng nếu project regression đang có phiên kiểm thử khác.
+
+~~~powershell
+$env:TEST_DB_PASSWORD = [guid]::NewGuid().ToString('N')
+docker compose -f compose.test.yaml up -d --wait postgres
+docker compose -f compose.test.yaml cp $file postgres:/tmp/check.dump
+docker compose -f compose.test.yaml exec -T postgres pg_restore -U m1lab --no-owner --no-privileges -1 -d m1_fresh /tmp/check.dump
+docker compose -f compose.test.yaml exec -T postgres psql -U m1lab -d m1_fresh -Atc "select count(*) from users"
+docker compose -f compose.test.yaml down
+~~~
+
+Đối chiếu ID, nội dung, migration trước khi down vì DB test trên tmpfs. Để phục hồi sử dụng lâu dài, dừng ghi, sao lưu hiện trạng, phục hồi tương tự vào volume mới trống với đúng role, xác minh và chỉ chuyển cấu hình sau phê duyệt. Không ghi đè nguồn cũ. PostgreSQL dump không chứa tệp Cloudinary, Redis hay bí mật. Redis dùng RDB trên volume bền, vẫn có thể mất cập nhật gần nhất nếu crash.
+
+## Regression và lab HTTPS
+
+Bộ kiểm thử backend chỉ dùng compose.test.yaml trống, không dùng bản phục hồi hoặc DB chính. Mở terminal riêng, đóng sau khi chạy để không mang biến test sang Dev. Theo .github/workflows cho kiểm thử nâng cấp từ migration cũ.
+
+~~~powershell
+$env:TEST_DB_PASSWORD = [guid]::NewGuid().ToString('N')
+docker compose -f compose.test.yaml up -d --wait
+$env:DATABASE_URL = "postgresql://m1lab:$($env:TEST_DB_PASSWORD)@127.0.0.1:55581/m1_fresh"
+$env:REDIS_URL = 'redis://127.0.0.1:56581/12'
+$env:NODE_ENV = 'test'
+cd backend
+npx prisma migrate deploy
+npx prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code
+npm test -- --testTimeout=45000
+$env:V1_MATRIX = '1'
+npm test -- test/integration.test.js -t PRIVACY --testTimeout=45000
+cd ..
+docker compose -f compose.test.yaml down
+~~~
+
+Trong frontend chạy npm run lint, npm run test:privacy và npm run build.
+
+Lab tùy chọn độc lập. Tạo .env.local theo .env.local.example với DB_PASSWORD và hai khóa JWT ngẫu nhiên riêng, dùng RELEASE=lab, không truyền provider thật. Không dùng project, volume hoặc khóa của hệ chính. Cổng 8443 dùng chứng chỉ tự ký, Mailpit ở http://127.0.0.1:8025 chỉ nhận thư thử. Nginx kết thúc TLS, PROXY_HOPS=1 chỉ áp dụng với proxy lab. Dừng khi thử xong.
+
+~~~powershell
+docker compose --env-file .env.local -f compose.local.yaml config --services
+docker compose --env-file .env.local -f compose.local.yaml up -d --build
+docker compose --env-file .env.local -f compose.local.yaml ps
+docker compose --env-file .env.local -f compose.local.yaml stop
+~~~
+
+## Trước production
+
+Tách secrets, DB, Redis và media, dùng TLS tin cậy, origin chính xác, cookie Secure, hạn chế mạng, webhook công khai đã xác minh, SMTP production, giám sát hàng đợi và cảnh báo. Cần backup ngoài host, lưu WAL, diễn tập RPO/RTO, UAT, thiết bị thật và rà soát pháp lý. Không có admin mặc định. Cấp quyền theo quy trình hai người có kiểm toán. Giữ DESIGN_SYSTEM.md, migration, lockfile, test và tài liệu kỹ thuật. reports/ là bằng chứng local, không thuộc Git hay build context.

@@ -1,27 +1,4 @@
-version: '3.8'
-services:
-  app:
-    build: .
-    container_name: tramspace-api
-    ports:
-      - "3000:3000"
-    env_file:
-      - .env
-    depends_on:
-      redis:
-        condition: service_healthy
-  redis:
-    image: "redis:7-alpine"
-    container_name: tramspace-redis
-    ports:
-      - "6379:6379"
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 5
-    volumes:
-      - redis-data:/data
-
-volumes:
-  redis-data:
+# Compatibility entry point for users running Compose from backend/.
+name: tramspace
+include:
+  - ../compose.yaml
