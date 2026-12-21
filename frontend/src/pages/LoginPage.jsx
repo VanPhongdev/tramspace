@@ -3,13 +3,68 @@ import AuthVisual from './AuthVisual'
 import BirthDate from './BirthDate'
 import './auth.css'
 import { copy } from '../lib/copy'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useLayoutEffect, useRef } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Brand, Field, Failure } from '../components/UI'
 import { useApp } from '../lib/state'
 import { register, validPassword, passwordHint } from '../lib/forms'
 import api from '../lib/api'
-export default function LoginPage({ mode }) {
+// Only the incoming form is mounted. Keep geometry, never a clone of a credential field.
+function usePanelMotion(mode, panels) {
+  const node = useRef(null)
+  useLayoutEffect(() => {
+    if (!panels || !['login', 'register'].includes(mode)) return
+    const container = node.current,
+      art = container.querySelector('.entry-art'),
+      form = container.querySelector('form')
+    const previous = panels.current
+    const desktop = matchMedia('(min-width:1024px)'),
+      reduced = matchMedia('(prefers-reduced-motion: reduce)')
+    const animations = []
+    const stop = () => animations.forEach((a) => a.cancel())
+    if (previous && previous.mode !== mode && performance.now() - previous.time < 200 && !reduced.matches) {
+      const sign = mode === 'register' ? 1 : -1
+      const duration = parseFloat(getComputedStyle(container).getPropertyValue('--auth-enter')) || 310
+      const move = (el, dx, opacity, delay = 0) => {
+        animations.push(
+          el.animate(
+            [
+              { transform: 'translate3d(' + dx + 'px,0,0)', opacity },
+              { transform: 'none', opacity: 1 },
+            ],
+            { duration: duration - delay, delay, fill: 'backwards', easing: 'cubic-bezier(.22,.78,.22,1)' },
+          ),
+        )
+      }
+      if (desktop.matches && previous.desktop && art) {
+        const artOffset = previous.art - art.getBoundingClientRect().left
+        const formOffset = previous.form - form.getBoundingClientRect().left
+        move(art, artOffset, 1)
+        move(form, formOffset, 0.6)
+        if (art.firstElementChild) move(art.firstElementChild, -sign * 12, 0.72, 35)
+      } else move(form, sign * 26, 0.7)
+      if (document.activeElement === document.body)
+        form.querySelector('input:not([disabled])')?.focus({ preventScroll: true })
+    }
+    window.addEventListener('resize', stop)
+    reduced.addEventListener('change', stop)
+    return () => {
+      panels.current = {
+        mode,
+        time: performance.now(),
+        desktop: desktop.matches,
+        art: art?.getBoundingClientRect().left,
+        form: form.getBoundingClientRect().left,
+      }
+      stop()
+      window.removeEventListener('resize', stop)
+      reduced.removeEventListener('change', stop)
+    }
+  }, [mode, panels])
+  return node
+}
+export default function LoginPage({ mode, panels }) {
+  const panelRef = usePanelMotion(mode, panels)
   const { t, lang, setLang, setUser, notify } = useApp(),
     navigate = useNavigate(),
     { state } = useLocation()
@@ -134,7 +189,7 @@ export default function LoginPage({ mode }) {
     />
   )
   return (
-    <main className={signup ? 'entry entry-signup' : 'entry'}>
+    <main ref={panelRef} className={signup ? 'entry entry-signup' : 'entry'}>
       <AuthVisual signup={signup} />
       <form onSubmit={submit}>
         <Brand />

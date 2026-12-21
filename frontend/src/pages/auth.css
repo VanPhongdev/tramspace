@@ -1,4 +1,5 @@
 .entry {
+  overflow-x: clip;
   display: grid;
   align-items: center;
   gap: 0;
@@ -174,6 +175,8 @@
     display: none;
   }
   .entry-art {
+    position: relative;
+    z-index: 1;
     display: grid;
     place-items: center;
     align-self: stretch;
@@ -276,15 +279,6 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .entry form {
-    animation: entry-arrive var(--enter) ease-out;
-  }
-  @keyframes entry-arrive {
-    from {
-      transform: translateX(16px);
-      opacity: 0;
-    }
-  }
   .entry-stories > div {
     animation: entry-float 6s ease-in-out infinite alternate;
   }
