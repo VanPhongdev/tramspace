@@ -372,3 +372,35 @@
   padding: 0;
   cursor: pointer;
 }
+
+.otp-grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--s8);
+}
+.entry .otp-grid input {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  opacity: 0;
+  cursor: text;
+}
+.otp-grid span {
+  display: grid;
+  place-items: center;
+  height: 48px;
+  font-size: var(--page);
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--field-border);
+  border-radius: var(--control);
+  pointer-events: none;
+}
+.otp-grid:focus-within .current {
+  outline: 2px solid var(--primary);
+  background: var(--hover);
+}
+.otp-grid input[aria-invalid='true'] ~ span {
+  border-color: var(--error);
+}

@@ -1,3 +1,5 @@
+import OtpInput from '../components/OtpInput'
+import { validOtp } from '../lib/otp'
 import { milliseconds } from '../lib/presentation'
 import Identities from './Identities'
 import AuthVisual from './AuthVisual'
@@ -50,14 +52,11 @@ function AuthTransition({ mode }) {
     }
     const token = leaving ? '--auth-exit' : '--auth-enter'
     const duration = milliseconds(getComputedStyle(page).getPropertyValue(token))
-    const fade = page.animate(
-      [{ opacity: opacity.current }, { opacity: leaving ? 0 : 1 }],
-      {
-        duration,
-        easing: leaving ? 'cubic-bezier(.4,0,1,1)' : 'cubic-bezier(0,0,.25,1)',
-        fill: 'both',
-      },
-    )
+    const fade = page.animate([{ opacity: opacity.current }, { opacity: leaving ? 0 : 1 }], {
+      duration,
+      easing: leaving ? 'cubic-bezier(.4,0,1,1)' : 'cubic-bezier(0,0,.25,1)',
+      fill: 'both',
+    })
     // Give a freshly mounted logo one paint to resolve before revealing the form.
     if (leaving || ![...page.querySelectorAll('img')].some((img) => !img.complete && img.offsetWidth)) {
       fade.startTime = document.timeline.currentTime
@@ -98,6 +97,7 @@ function LoginPage({ mode }) {
     signup = mode === 'register',
     verify = mode === 'verify',
     reset = mode === 'reset'
+  const [otp, setOtp] = useState('')
   const [resetToken, setResetToken] = useState('')
   useEffect(() => {
     if (!reset) return
@@ -137,7 +137,7 @@ function LoginPage({ mode }) {
   }[mode]
   async function submit(e) {
     e.preventDefault()
-    if (pending || remaining) return
+    if (pending || remaining || (verify && challenge && !validOtp(otp))) return
     const data = Object.fromEntries(new FormData(e.currentTarget)),
       { email, password, remember, code, token } = data
     busy(true)
@@ -177,6 +177,10 @@ function LoginPage({ mode }) {
         notify(copy.checkYourInbox)
       }
     } catch (err) {
+      if (verify && challenge) {
+        setOtp('')
+        document.querySelector('input[name=code]')?.focus()
+      }
       if (err.response?.status === 429) {
         const seconds = Number(err.response.headers?.['retry-after'])
         if (Number.isFinite(seconds) && seconds > 0) {
@@ -269,11 +273,16 @@ function LoginPage({ mode }) {
           })}
         {verify && challenge && (
           <>
-            {input('code', copy.hint6DigitEmailCode, 'text', {
-              pattern: '[0-9]{6}',
-              inputMode: 'numeric',
-              autoComplete: 'one-time-code',
-            })}
+            <OtpInput
+              label={t(copy.hint6DigitEmailCode)}
+              value={otp}
+              invalid={!!error}
+              pending={pending}
+              onChange={(v) => {
+                setOtp(v)
+                setError(null)
+              }}
+            />
             <p>
               {t(
                 'Mã có hiệu lực 10 phút. Nhập sai tối đa 5 lần. Mã mới thay thế mã trước.|Codes expire in 10 minutes. Up to 5 incorrect attempts. A new code replaces the previous one.',
@@ -282,7 +291,11 @@ function LoginPage({ mode }) {
             <button
               type="button"
               disabled={pending || !!remaining || !!wait}
-              onClick={() => setChallenge(null)}
+              onClick={() => {
+                setOtp('')
+                setError(null)
+                setChallenge(null)
+              }}
             >
               {t(copy.resendCode)}
               {wait > 0 ? ' · ' + wait + 's' : ''}
@@ -351,7 +364,10 @@ function LoginPage({ mode }) {
         ) : (
           <Failure error={error} />
         )}
-        <button className="primary full" disabled={pending || !!remaining}>
+        <button
+          className="primary full"
+          disabled={pending || !!remaining || !!(verify && challenge && !validOtp(otp))}
+        >
           {pending ? t(copy.working) : t(verify && !challenge ? copy.sendCode : label)}
         </button>
         {login ? (
