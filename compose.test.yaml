@@ -4,12 +4,12 @@ services:
     image: postgres:18-bookworm
     environment:
       POSTGRES_USER: m1lab
-      POSTGRES_DB: m1_fresh
-      POSTGRES_PASSWORD: ${TEST_DB_PASSWORD:?Set an ephemeral test password}
+      POSTGRES_DB: tram_space_test
+      POSTGRES_PASSWORD: ${TEST_DB_PASSWORD:-}
     ports: ["127.0.0.1:55581:5432"]
     tmpfs: ["/var/lib/postgresql"]
     healthcheck:
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "m1lab", "-d", "m1_fresh"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "m1lab", "-d", "tram_space_test"]
       interval: 3s
       retries: 30
   redis:

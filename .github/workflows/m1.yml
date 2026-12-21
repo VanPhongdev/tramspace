@@ -11,18 +11,18 @@ jobs:
         image: postgres:18-bookworm
         env:
           POSTGRES_USER: m1lab
-          POSTGRES_DB: m1_fresh
+          POSTGRES_DB: tram_space_test
           POSTGRES_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}-ci
         ports: ["55581:5432"]
         options: >-
-          --health-cmd "pg_isready -U m1lab -d m1_fresh"
+          --health-cmd "pg_isready -U m1lab -d tram_space_test"
           --health-interval 5s --health-timeout 5s --health-retries 10
       redis:
         image: redis:7-alpine
         ports: ["56581:6379"]
         options: --health-cmd "redis-cli ping" --health-interval 5s --health-retries 10
     env:
-      DATABASE_URL: postgresql://m1lab:${{ github.run_id }}-${{ github.run_attempt }}-ci@127.0.0.1:55581/m1_fresh
+      DATABASE_URL: postgresql://m1lab:${{ github.run_id }}-${{ github.run_attempt }}-ci@127.0.0.1:55581/tram_space_test
       REDIS_URL: redis://127.0.0.1:56581/12
     steps:
       - uses: actions/checkout@v4

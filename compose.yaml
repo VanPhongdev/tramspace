@@ -1,6 +1,6 @@
 name: tramspace
 x-app: &app
-  image: tramspace-api:dev
+  image: ${COMPOSE_PROJECT_NAME}-api:dev
   volumes:
     - ./backend/.env:/app/.env:ro
   entrypoint: ["node", "local.mjs"]
@@ -63,7 +63,7 @@ services:
       api: {condition: service_healthy}
     command: ["worker"]
   frontend:
-    image: tramspace-web:dev
+    image: ${COMPOSE_PROJECT_NAME}-web:dev
     build:
       context: ./frontend
       target: local
@@ -79,5 +79,5 @@ services:
 volumes:
   data:
   cache:
-    name: backend_redis-data
-    external: true
+    name: ${TRAM_REDIS_VOLUME:-${COMPOSE_PROJECT_NAME}_cache}
+    external: ${TRAM_REDIS_EXTERNAL:-false}

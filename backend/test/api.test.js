@@ -1,3 +1,4 @@
+import { assertTestTargets } from './targets.js'
 import { test, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest'
 import request from 'supertest'
 import { randomUUID } from 'node:crypto'
@@ -6,15 +7,7 @@ import nodemailer from 'nodemailer'
 import jwt from 'jsonwebtoken'
 
 const run = randomUUID()
-const dbUrl = new URL(process.env.DATABASE_URL)
-if (
-  dbUrl.username !== 'm1lab' ||
-  dbUrl.host !== '127.0.0.1:55581' ||
-  dbUrl.pathname !== '/m1_fresh' ||
-  process.env.NODE_ENV !== 'test' ||
-  process.env.REDIS_URL !== 'redis://127.0.0.1:56581/12'
-)
-  throw Error('test lab only')
+assertTestTargets(process.env)
 const origin = 'http://localhost:5173'
 Object.assign(process.env, {
   CLIENT_URL: origin,

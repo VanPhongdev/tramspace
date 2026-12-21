@@ -1,13 +1,10 @@
+import { assertTestTargets } from './targets.js'
 import { beforeAll, afterAll, expect, test, vi } from 'vitest'
 import request from 'supertest'
 import { randomUUID } from 'node:crypto'
 import manifest from './fixtures/historical.json'
 
-const url = new URL(process.env.DATABASE_URL)
-if (!['127.0.0.1','localhost'].includes(url.hostname) || url.username !== 'm1lab'
-    || url.pathname !== '/m1_fresh' || url.port !== '55581'
-    || process.env.REDIS_URL !== 'redis://127.0.0.1:56581/12' || process.env.NODE_ENV !== 'test')
-  throw new Error('Use the isolated M1 test containers only')
+assertTestTargets(process.env)
 
 const run = randomUUID()
 process.env.JWT_ACCESS_SECRET = randomUUID()
