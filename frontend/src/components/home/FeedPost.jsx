@@ -5,6 +5,7 @@ import { useQueryClient, useMutation } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   Heart,
+  Share2,
   ThumbsUp,
   HandHeart,
   Bookmark,
@@ -53,34 +54,39 @@ function Reaction({ item, comment = false }) {
   })
   const [label, Symbol] = reactions[item.reaction || 'LIKE']
   return (
-    <div className="row compact">
-      <button
-        disabled={mutation.isPending}
-        aria-pressed={item.liked}
-        onClick={() => mutation.mutate(item.liked ? null : 'LIKE')}
-      >
-        <Symbol />
-        {t(label)}
-        {comment && ' ' + item.likeCount}
-      </button>
-      <Menu label={copy.chooseReaction} trigger={<ChevronDown />}>
-        {(close) =>
-          Object.entries(reactions).map(([key, [name, I]]) => (
-            <button
-              disabled={mutation.isPending}
-              key={key}
-              onClick={() => {
-                close()
-                mutation.mutate(key)
-              }}
-            >
-              <I />
-              {t(name)}
-            </button>
-          ))
-        }
-      </Menu>
-    </div>
+    <Menu
+      styleName="row compact reaction"
+      leading={
+        <button
+          disabled={mutation.isPending}
+          aria-pressed={item.liked}
+          onClick={() => mutation.mutate(item.liked ? null : 'LIKE')}
+        >
+          <Symbol />
+          {t(label)}
+          {comment && ' ' + item.likeCount}
+        </button>
+      }
+      label={copy.chooseReaction}
+      trigger={<ChevronDown />}
+    >
+      {(close) =>
+        Object.entries(reactions).map(([key, [name, I]]) => (
+          <button
+            disabled={mutation.isPending}
+            aria-pressed={key === item.reaction}
+            key={key}
+            onClick={() => {
+              close()
+              mutation.mutate(key)
+            }}
+          >
+            <I />
+            {t(name)}
+          </button>
+        ))
+      }
+    </Menu>
   )
 }
 function People({ id, comment }) {
@@ -116,6 +122,7 @@ function Media({ post }) {
   const { t } = useApp(),
     [index, show] = useState(null),
     [failed, fail] = useState(false),
+    touch = useRef(null),
     photos = post.images
   useEffect(() => {
     if (index === null) return
@@ -136,8 +143,9 @@ function Media({ post }) {
   return (
     <>
       <div className="media-grid">
-        {photos.map((src, i) => (
+        {photos.slice(0, 3).map((src, i) => (
           <button key={src} onClick={() => show(i)}>
+            {i === 2 && photos.length > 3 && <strong>+{photos.length - 3}</strong>}
             <Thumbnail src={src} alt={t(copy.postImage) + ' ' + (i + 1)} />
           </button>
         ))}
@@ -151,12 +159,22 @@ function Media({ post }) {
             fail(false)
           }}
         >
-          <div className="frame">
+          <div
+            className="frame"
+            onTouchStart={(e) => (touch.current = e.touches[0])}
+            onTouchEnd={(e) => {
+              const a = touch.current,
+                b = e.changedTouches[0]
+              if (a && Math.abs(a.clientX - b.clientX) > Math.max(55, Math.abs(a.clientY - b.clientY)))
+                step(a.clientX > b.clientX ? 1 : -1)
+            }}
+          >
             {failed ? (
               <button onClick={() => fail(false)}>{t(copy.imageUnavailableRetry)}</button>
             ) : (
               <img
                 crossOrigin={photos[index]?.includes('/api/v1/assets/') ? 'use-credentials' : undefined}
+                key={photos[index]}
                 src={photos[index]}
                 alt={t(copy.postImage) + ' ' + (index + 1)}
                 onError={() => fail(true)}
@@ -336,7 +354,8 @@ export default function FeedPost({ post, detail = false }) {
   const { t, lang, notify } = useApp(),
     navigate = useNavigate(),
     client = useQueryClient()
-  const [view, set] = useState(''),
+  const [expanded, read] = useState(detail),
+    [view, set] = useState(''),
     [open, expand] = useState(detail),
     close = () => set('')
   const save = useAction(
@@ -426,7 +445,16 @@ export default function FeedPost({ post, detail = false }) {
             )}
           </Menu>
         </div>
-        {post.content && <p>{post.content}</p>}
+        {post.content && (
+          <p>
+            {expanded ? post.content : post.content.slice(0, 350)}
+            {!expanded && post.content.length > 350 && (
+              <button className="read-more" onClick={() => read(true)}>
+                {t('… Xem thêm|… See more')}
+              </button>
+            )}
+          </p>
+        )}
       </div>
       {post.clipId ? <Player id={post.clipId} /> : <Media post={post} />}
       <div className="pad foot">
@@ -435,16 +463,25 @@ export default function FeedPost({ post, detail = false }) {
             <Heart />
             {post.likeCount.toLocaleString(lang)} {t(copy.reactions)}
           </button>
+          {post.shareCount > 0 && (
+            <small>
+              {post.shareCount.toLocaleString(lang)} {t('lượt chia sẻ|shares')}
+            </small>
+          )}
           <Link to={'/posts/' + post.id}>
             {post.commentCount.toLocaleString(lang)} {t(copy.comments)}
           </Link>
         </div>
         <div className="row actions">
           <Reaction item={post} />
-          <button onClick={() => set('share')}>{t('Chia sẻ|Share')}</button>
+
           <button aria-expanded={open} onClick={() => expand(!open)}>
             <MessageCircle />
             {t(open ? copy.collapse : copy.comment)}
+          </button>
+          <button onClick={() => set('share')}>
+            <Share2 />
+            {t('Chia sẻ|Share')}
           </button>
         </div>
         {open && <Thread postId={post.id} />}

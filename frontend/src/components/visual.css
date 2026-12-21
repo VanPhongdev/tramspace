@@ -1,27 +1,122 @@
+.stories {
+  position: relative;
+  min-width: 0;
+}
 .tray {
   display: flex;
-  align-items: center;
-  gap: 12px;
+  gap: 10px;
   overflow-x: auto;
-  padding: 4px;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
 }
 .tray > button,
 .tray > a {
-  display: grid;
-  flex: none;
-  justify-items: center;
-  gap: 4px;
-  max-width: 108px;
-  font-size: 14px;
-  overflow-wrap: anywhere;
+  position: relative;
+  isolation: isolate;
+  flex: 0 0 calc((100% - 40px) / 5);
+  aspect-ratio: 0.69;
+  overflow: hidden;
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 10px 4px;
+  background: var(--raised);
+  border-radius: 14px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
 }
-.tray > button > svg,
-.tray > a > svg {
-  width: 40px;
-  height: 40px;
-  padding: 8px;
-  border: 1px solid currentColor;
+.tray > button:focus-visible,
+.tray > a:focus-visible {
+  outline-offset: -4px;
+}
+.tray > button > span:last-child {
+  width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tray .story-cover,
+.tray .story-create img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 0;
+  z-index: -2;
+  transition: transform var(--media-enter);
+}
+.tray button:hover .story-cover {
+  transform: scale(1.04);
+}
+.tray button:has(.story-cover) {
+  color: var(--white);
+}
+.tray button:has(.story-cover)::before {
+  content: '';
+  position: absolute;
+  inset: 36% 0 0;
+  background: var(--shade-image);
+  z-index: -1;
+}
+.tray button:not(.story-create) .avatar {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  width: 34px;
+  height: 34px;
+  border: 2px solid var(--white);
+  outline: 3px solid var(--primary);
+}
+.tray .seen .avatar {
+  outline: none;
+}
+.tray .story-create:before {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 51px;
+  background: var(--surface);
+  z-index: -1;
+}
+.tray .story-create svg {
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
+  background: var(--primary);
+  color: var(--on);
+  padding: 4px;
+  border: 3px solid var(--surface);
+}
+.tray .story-create span.avatar {
+  margin-bottom: auto;
+}
+.stories > .icon {
+  position: absolute;
+  top: calc(50% - 22px);
+  right: -14px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: var(--menu-shadow);
+}
+.stories > .icon:first-of-type {
+  left: -14px;
+  right: auto;
+}
+@media (max-width: 700px) {
+  .stories > .icon {
+    display: none;
+  }
+  .tray {
+    gap: 7px;
+  }
+  .tray > button,
+  .tray > a {
+    flex-basis: 99px;
+    font-size: 12px;
+  }
 }
 .movie {
   position: relative;
@@ -33,7 +128,7 @@
   z-index: 1;
 }
 .movie video,
-.stage img {
+.stage .story-photo {
   display: block;
   max-height: 58dvh;
   width: 100%;
@@ -63,4 +158,78 @@
 .stage > button {
   display: block;
   padding: 0;
+}
+
+.cinema,
+.reels {
+  background: var(--black);
+  color: var(--white);
+  border: 0;
+}
+.cinema {
+  width: 100%;
+  height: 100dvh;
+  max-height: none;
+  border-radius: 0;
+}
+:is(.cinema, .reels) :is(button, a, h1, h2) {
+  color: var(--white);
+}
+:is(.cinema, .reels) :is(button, a):hover {
+  background: var(--p-314349);
+}
+.reels dialog :is(button, a, h2) {
+  color: var(--ink);
+}
+.reels dialog button.primary {
+  color: var(--on);
+}
+.stage {
+  margin: auto;
+  max-width: 510px;
+  animation: appear var(--media-enter);
+}
+.stage .story-photo,
+.stage video,
+.story-preview {
+  height: clamp(160px, 100dvh - 295px, 780px);
+  max-height: none;
+  object-fit: contain;
+  width: 100%;
+  background: var(--black);
+}
+.story-preview {
+  height: 30dvh;
+  border-radius: 12px;
+}
+.stage > .row:last-child {
+  justify-content: center;
+}
+.stage > .row:first-of-type b {
+  margin-right: auto;
+}
+.stage p {
+  max-height: 12dvh;
+  overflow: auto;
+  margin: 0;
+}
+.story-media {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 180px;
+}
+.story-media .icon {
+  position: absolute;
+  bottom: 10px;
+  right: 10px;
+  background: var(--shade);
+  border-radius: 50%;
+}
+.stage progress {
+  height: 6px;
+  accent-color: var(--brand);
+}
+.reels .stage {
+  touch-action: pan-x;
 }

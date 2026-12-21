@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { Play, Plus, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Play, Plus, Heart, MessageCircle, Pause, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useList, useAction, useApp, request } from '../lib/state'
 import api from '../lib/api'
 import { Dialog, Avatar, Status, Icon } from './UI'
@@ -54,7 +55,7 @@ export function Player({ id, auto = false, next }) {
           key={id + attempt}
           controls
           playsInline
-          autoPlay={auto}
+          autoPlay={auto && !matchMedia('(prefers-reduced-motion: reduce)').matches}
           muted={auto}
           preload="metadata"
           onPlay={(e) => {
@@ -72,8 +73,17 @@ export function Player({ id, auto = false, next }) {
 }
 function Publish({ reel, replace, close }) {
   const { t } = useApp(),
+    [file, select] = useState(null),
+    preview = useRef(null),
     [progress, set] = useState(0),
     last = useRef(null)
+  useEffect(() => {
+    document.querySelectorAll('video').forEach((v) => v.pause())
+    if (!file) return
+    const url = URL.createObjectURL(file)
+    preview.current.src = url
+    return () => URL.revokeObjectURL(url)
+  }, [file])
   const publish = useAction(async ({ file, ...body }) => {
     if (!reel && file.type.startsWith('image/')) body.assetId = (await api.upload([file], 'STORY'))[0]
     else {
@@ -126,9 +136,19 @@ function Publish({ reel, replace, close }) {
             type="file"
             required
             accept={(reel ? '' : 'image/png,image/jpeg,image/webp,') + 'video/mp4,video/webm'}
-            onChange={() => set(0)}
+            disabled={publish.isPending}
+            onChange={(e) => {
+              set(0)
+              select(e.target.files[0])
+            }}
           />
         </label>
+        {file &&
+          (file.type.startsWith('video/') ? (
+            <video ref={preview} playsInline controls className="story-preview" />
+          ) : (
+            <img ref={preview} className="story-preview" alt={t('Xem trước|Preview')} />
+          ))}
         <small>MP4 H.264 · WebM VP9 · 1080p · 200 MiB</small>
         {!replace && (
           <>
@@ -146,7 +166,9 @@ function Publish({ reel, replace, close }) {
             </label>
           </>
         )}
-        {publish.isPending && <progress max="100" value={progress} />}
+        {publish.isPending && (
+          <progress aria-label={t('Đang đăng|Publishing')} max="100" value={progress || undefined} />
+        )}
         <button className="primary" disabled={publish.isPending}>
           {t(publish.isPending ? 'Đang xử lý|Processing' : publish.error ? 'Thử lại|Retry' : 'Đăng|Publish')}
         </button>
@@ -154,33 +176,111 @@ function Publish({ reel, replace, close }) {
     </Dialog>
   )
 }
+function StoryPhoto({ id, ready, alt }) {
+  const { t } = useApp()
+  const [failed, fail] = useState(false)
+  return failed ? (
+    <button onClick={() => fail(false)}>{t('Không thể tải ảnh · Thử lại|Photo unavailable · Retry')}</button>
+  ) : (
+    <img
+      className="story-photo"
+      crossOrigin="use-credentials"
+      alt={alt}
+      src={src('assets', id)}
+      onLoad={ready}
+      onError={() => fail(true)}
+    />
+  )
+}
+function StoryCard({ item, seen, open }) {
+  const { t } = useApp(),
+    [broken, fail] = useState(false)
+  return (
+    <button
+      className={seen ? 'seen' : ''}
+      onClick={open}
+      aria-label={item.owner.displayName + (seen ? t(' · Đã xem| · Viewed') : '')}
+    >
+      {item.assetId && !broken ? (
+        <img
+          loading="lazy"
+          alt=""
+          className="story-cover"
+          crossOrigin="use-credentials"
+          src={src('assets', item.assetId)}
+          onError={() => fail(true)}
+        />
+      ) : (
+        <Play />
+      )}
+      <Avatar user={item.owner} />
+      <span>{item.owner.displayName}</span>
+    </button>
+  )
+}
 export function Stories() {
   const { t } = useApp(),
+    { user } = useApp(),
+    client = useQueryClient(),
+    tray = useRef(null),
     q = useList('stories'),
     [current, set] = useState(null),
     [writing, write] = useState(false)
+  const currentIndex = q.items.findIndex((x) => x.id === current)
+  function change(i) {
+    const id = q.items[i].id
+    client.setQueryData(['viewed', id], true)
+    set(id)
+  }
+  function scroll(direction) {
+    tray.current.scrollBy({
+      left: direction * tray.current.clientWidth * 0.8,
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    })
+  }
   return (
-    <div className="tray">
-      <button onClick={() => write(true)}>
-        <Plus />
-        {t('Tạo tin|Add story')}
-      </button>
-      {!q.error &&
-        q.items.map((x, i) => (
-          <button key={x.id} onClick={() => set(i)}>
-            <Avatar user={x.owner} />
-            {x.owner.displayName}
-          </button>
-        ))}
-      {(q.error || q.hasNextPage || q.isPending) && <Status q={q} />}
-      <Link to="/reels">
-        <Play />
-        {t('Reels')}
-      </Link>
+    <div className="stories">
+      <div className="tray" ref={tray}>
+        <button className="story-create" onClick={() => write(true)}>
+          <Avatar user={user} />
+          <Plus />
+          {t('Tạo tin|Add story')}
+        </button>
+        {!q.error &&
+          q.items.map((x, i) => (
+            <StoryCard
+              key={x.id}
+              item={x}
+              seen={client.getQueryData(['viewed', x.id])}
+              open={() => change(i)}
+            />
+          ))}
+        {(q.error || q.hasNextPage || q.isPending) && <Status q={q} />}
+        <Link to="/reels">
+          <Play />
+          {t('Reels')}
+        </Link>
+      </div>
+      {q.items.length >= 4 && (
+        <>
+          <Icon label="Tin trước|Previous stories" onClick={() => scroll(-1)}>
+            <ChevronLeft />
+          </Icon>
+          <Icon label="Tin tiếp|Next stories" onClick={() => scroll(1)}>
+            <ChevronRight />
+          </Icon>
+        </>
+      )}
       {writing && <Publish close={() => write(false)} />}
-      {current !== null && q.items[current] && !q.error && (
+      {current !== null && q.items[currentIndex] && !q.error && (
         <Dialog variant="cinema" title="Tin|Story" close={() => set(null)}>
-          <Viewer key={q.items[current].id} q={q} index={current} change={set} close={() => set(null)} />
+          <Viewer
+            key={q.items[currentIndex].id}
+            q={q}
+            index={currentIndex}
+            change={change}
+            close={() => set(null)}
+          />
         </Dialog>
       )}
     </div>
@@ -192,7 +292,17 @@ function Viewer({ q, index, change, close, reel = false }) {
     actor = x.owner || x.author,
     [editing, edit] = useState(false),
     [elapsed, set] = useState(0),
-    [paused, pause] = useState(false)
+    [paused, pause] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches),
+    [ready, loaded] = useState(false),
+    start = useRef(null)
+  useEffect(() => {
+    const node = document.querySelector('dialog.cinema .stage, .reels .stage')
+    node?.focus({ preventScroll: true })
+    if (!reel)
+      document.querySelectorAll('video').forEach((v) => {
+        if (!node?.contains(v)) v.pause()
+      })
+  }, [reel])
   const remove = useAction(() => request('stories/' + x.id, 'DELETE'), close)
   const react = useAction(() =>
     request(
@@ -209,10 +319,10 @@ function Viewer({ q, index, change, close, reel = false }) {
     if (reel) return
     const timer = setInterval(() => {
       if (Date.now() >= Date.parse(x.expiresAt)) close()
-      else if (!x.clipId && !paused && !document.hidden) set((v) => v + 1)
+      else if (ready && !x.clipId && !paused && !document.hidden) set((v) => v + 1)
     }, 200)
     return () => clearInterval(timer)
-  }, [x, paused, close, reel])
+  }, [x, paused, close, reel, ready])
   useEffect(() => {
     if (elapsed >= 35) {
       if (q.items[index + 1]) change(index + 1)
@@ -220,8 +330,35 @@ function Viewer({ q, index, change, close, reel = false }) {
     }
   }, [elapsed, q.items, index, change, close])
   return (
-    <div className="stage">
-      {!reel && !x.clipId && <progress max="35" value={elapsed} />}
+    <div
+      className="stage"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.target.tagName === 'VIDEO' || editing) return
+        if (e.key === 'ArrowLeft' || (reel && e.key === 'ArrowUp')) {
+          e.preventDefault()
+          if (index) change(index - 1)
+        }
+        if (e.key === 'ArrowRight' || (reel && e.key === 'ArrowDown')) {
+          e.preventDefault()
+          next()
+        }
+      }}
+      onTouchStart={(e) => (start.current = e.touches[0])}
+      onTouchEnd={(e) => {
+        const a = start.current,
+          b = e.changedTouches[0]
+        if (!a || editing) return
+        const dx = a.clientX - b.clientX,
+          dy = a.clientY - b.clientY,
+          d = reel ? dy : dx
+        if (Math.abs(d) > Math.max(60, Math.abs(reel ? dx : dy))) {
+          if (d > 0) next()
+          else if (index) change(index - 1)
+        }
+      }}
+    >
+      {!reel && !x.clipId && <progress aria-label={t('Thời gian|Time')} max="35" value={elapsed} />}
       <div className="row">
         <Avatar user={actor} />
         <b>{actor.name || actor.displayName}</b>
@@ -238,14 +375,18 @@ function Viewer({ q, index, change, close, reel = false }) {
       {x.clipId ? (
         <Player id={x.clipId} auto next={next} />
       ) : (
-        <button onClick={() => pause(!paused)}>
-          <img
-            crossOrigin="use-credentials"
+        <div className="story-media">
+          <StoryPhoto
+            id={x.assetId}
+            ready={() => loaded(true)}
             alt={x.caption || t('Ảnh trong tin|Story photo')}
-            src={src('assets', x.assetId)}
           />
-          {t(paused ? 'Tiếp tục|Resume' : 'Tạm dừng|Pause')}
-        </button>
+          {ready && (
+            <Icon onClick={() => pause(!paused)} label={paused ? 'Tiếp tục|Resume' : 'Tạm dừng|Pause'}>
+              {paused ? <Play /> : <Pause />}
+            </Icon>
+          )}
+        </div>
       )}
       <p>{x.caption || x.content}</p>
       <div className="row wrap">
@@ -254,10 +395,14 @@ function Viewer({ q, index, change, close, reel = false }) {
         </Icon>
         {reel && (
           <>
-            <button onClick={() => react.mutate()} disabled={react.isPending}>
+            <button aria-pressed={x.liked} onClick={() => react.mutate()} disabled={react.isPending}>
+              <Heart />
               {t(x.liked ? 'Bỏ thích|Unlike' : 'Thích|Like')} · {x.likeCount}
             </button>
-            <Link to={'/posts/' + x.id}>{t('Bình luận|Comments')}</Link>
+            <Link to={'/posts/' + x.id}>
+              <MessageCircle />
+              {t('Bình luận|Comments')}
+            </Link>
           </>
         )}
         {q.items[index + 1] ? (
@@ -277,7 +422,7 @@ export function Reels() {
     [index, set] = useState(0),
     [writing, write] = useState(false)
   return (
-    <section className="card pad">
+    <section className="card pad reels">
       <div className="row between">
         <h1>Reels</h1>
         <button onClick={() => write(true)}>{t('Tạo Reel|Create reel')}</button>
